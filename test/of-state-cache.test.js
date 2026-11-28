@@ -411,3 +411,35 @@ test('a quad batch takes Float32Array vertices, copying only the quads asked for
   assert.equal(uploaded.length, 64);
   assert.deepEqual(uploaded, Array.from(vertices.subarray(0, 64)));
 });
+
+test('a pooled VBO that aged out and is handed out again is not deleted while in use', () => {
+  const gl = createFakeGL();
+  const device = makeGraphicDevice(lib, gl);
+  // The pool reads its settings from the device's framework.
+  const withLife = Object.create(device, { framework: { value: { settings: { enabledVBOInstancesLife: true } } } });
+  const pooler = new lib.OFVBOPooler({ graphicDevice: withLife });
+  const deletedOf = (buffer) => gl.callsTo('deleteBuffer').filter((c) => c.args[0] === buffer).length;
+  pooler.createVBOs(1);
+  const vbo = pooler.getAvailableVBO(lib.OFEnumVBOObjectType.VertexBuffer);
+
+  // Idle past its lifetime: marked for the next sweep.
+  pooler.update({ dt: lib.OFVBOObject.defaultNodeLifeTime + 1 });
+  assert.equal(vbo.isWaitingForDelete, true);
+
+  // Handed out again before that sweep.
+  const reused = pooler.getAvailableVBO(lib.OFEnumVBOObjectType.VertexBuffer);
+  reused.activate(lib.OFEnumVBOObjectType.VertexBuffer);
+  assert.equal(reused, vbo);
+  assert.equal(reused.isWaitingForDelete, false);
+
+  pooler.update({ dt: 0.016 });
+  pooler.update({ dt: 60 });
+  assert.equal(deletedOf(vbo.vbo), 0, 'a buffer in use must not be deleted');
+  assert.notEqual(pooler.getAvailableVBO(lib.OFEnumVBOObjectType.VertexBuffer), vbo, 'nor handed to a second owner');
+
+  // Returned and idle long enough: deleted as before.
+  vbo.deactivate();
+  pooler.update({ dt: lib.OFVBOObject.defaultNodeLifeTime + 1 });
+  pooler.update({ dt: 0.016 });
+  assert.equal(deletedOf(vbo.vbo), 1);
+});

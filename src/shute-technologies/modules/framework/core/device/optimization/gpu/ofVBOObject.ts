@@ -36,12 +36,23 @@ export class OFVBOObject {
     }
     
     this._isAvailable = false;
+    this.renewLifeTime();
   }
 
   deactivate (): void {
     this._isAvailable = true;
-    // Reset Lifetime
+    this.renewLifeTime();
+  }
+
+  /**
+   * Restarts the idle countdown and clears `isWaitingForDelete`. A buffer that aged out and was handed out again
+   * before the pool's next sweep used to be deleted while its new owner drew with it: "attempt to use a deleted
+   * object", and that owner's batches (a particle system, a light map) drawn from whatever buffer was bound instead.
+   * The audio pool had the same fault (OFAudioNodeObject.renewLifeTime()).
+   */
+  renewLifeTime (): void {
     this._lifeTime = OFVBOObject.defaultNodeLifeTime;
+    this.isWaitingForDelete = false;
   }
 
   update (args: IOFRenderArgs): void {

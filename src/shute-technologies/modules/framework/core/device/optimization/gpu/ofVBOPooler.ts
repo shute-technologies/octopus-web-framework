@@ -82,7 +82,8 @@ export class OFVBOPooler {
       for (let i = 0; i < this._vboRepository.length; i++) {
         const vboObject = this._vboRepository[i];
 
-        if (vboObject.isWaitingForDelete) {
+        // Only a buffer still idle: one handed out since it aged out is in use (activate() also clears the flag).
+        if (vboObject.isWaitingForDelete && vboObject.isAvailable) {
           vboObject.destroy();
           // remove it from the array
           this._vboRepository.splice(i, 1);
