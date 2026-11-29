@@ -11,7 +11,9 @@
   "scripts": {
     "start": "webpack serve --mode=development  --config webpack.config.js",
     "build": "webpack --mode production --config webpack.config.js",
-    "build:lib": "tsc",
+    "build:lib": "npm run clean && tsc",
+    "clean": "node -e \"require('fs').rmSync('lib', { recursive: true, force: true })\"",
+    "prepack": "npm run build:lib",
     "test": "tsc && node --test test/*.test.js"
   },
   "dependencies": {

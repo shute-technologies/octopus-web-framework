@@ -33,3 +33,6 @@ node_modules
 lib
 src/shute-technologies/**/*.js
 src/shute-technologies/**/*.js.map
+
+# npm pack output
+*.tgz

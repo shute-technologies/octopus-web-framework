@@ -26,7 +26,7 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Install NPM Packages
-        run: npm install
+        run: npm ci
       - name: Test (builds lib/ first)
         run: npm test
       - name: Publish to NPM

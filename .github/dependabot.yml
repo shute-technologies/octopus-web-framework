@@ -1,0 +1,23 @@
+# Dependency updates (Doc/53 P0.1 in web-engine-2d). Minor and patch npm updates arrive together in one weekly pull
+# request; a major version is a deliberate upgrade, made by hand, so Dependabot does not open one. The workflow's
+# actions are checked monthly.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
