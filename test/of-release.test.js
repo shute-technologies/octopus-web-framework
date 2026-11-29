@@ -68,3 +68,11 @@ test('Dependabot watches npm weekly (majors ignored) and the GitHub Actions mont
   assert.match(dependabot, /version-update:semver-major/);
   assert.match(dependabot, /package-ecosystem: github-actions[\s\S]*?interval: monthly/);
 });
+
+test('package.json and the lockfile carry one version, and the repository is the shute-technologies one', () => {
+  const lock = JSON.parse(read('package-lock.json'));
+
+  assert.equal(lock.version, packageJson.version);
+  assert.equal(lock.packages[''].version, packageJson.version);
+  assert.equal(packageJson.repository.url, 'https://github.com/shute-technologies/octopus-web-framework');
+});
