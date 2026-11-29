@@ -29,10 +29,14 @@ export class OFFrameworkFactory {
     }
   }
 
+  /**
+   * Makes current again the framework popFramework() replaced. Does nothing when nothing is popped. The test was
+   * inverted: after a pop this did nothing, and with nothing popped it made the current framework -1 (none).
+   */
   static pushFramework() {
-    if (OFFrameworkFactory._popedFramework == -1) {
-      OFFrameworkFactory._popedFramework = -1;
+    if (OFFrameworkFactory._popedFramework !== -1) {
       OFFrameworkFactory._currentFramework = OFFrameworkFactory._popedFramework;
+      OFFrameworkFactory._popedFramework = -1;
     }
   }
 
