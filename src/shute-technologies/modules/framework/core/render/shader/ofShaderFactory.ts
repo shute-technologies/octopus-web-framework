@@ -6,7 +6,7 @@ import { OFShaderPrimitive } from './ofShaderPrimitive';
 import { OFShaderAbstract } from './ofShaderAbstract';
 import { OFTranslations } from '../../../settings/ofTranslations';
 import { OFConsole } from '../../../helpers/ofConsole';
-import { OFGLHelper } from '../../../helpers/ofGLHelper';
+import { OFGLHelper, GLHBuildProgramResult } from '../../../helpers/ofGLHelper';
 import { OFDefaultShaderSources, IOFDefaultShaderSource } from '../../../default-assets/ofDefaultShaderSources';
 import { OFIShaderCodeInfo } from '../../../../cross-cutting/shader-analizer/data/ofIShaderCodeInfo';
 import { OFShaderAnalizer } from '../../../../cross-cutting/shader-analizer/ofShaderAnalizer';
@@ -75,14 +75,27 @@ export class OFShaderFactory {
       this._framework.frameworkIdentifier.toString(), shaderName);
   }
 
+  /** The linked program for `sourceTarget`, or null (the error is logged) when it does not compile or link. */
   instanceShader (sourceTarget: IOFDefaultShaderSource): WebGLProgram {
+    return this.buildProgram(sourceTarget).shaderProgram;
+  }
+
+  /**
+   * Compiles and links `sourceTarget` (sanitized first) through OFGLHelper.buildProgram(): the result carries the
+   * program, or the step that failed and its log. A failure is also logged, as instanceShader() always did. Nothing
+   * is left allocated by a failed build, and the shader objects of a good one are already deleted.
+   */
+  buildProgram (sourceTarget: IOFDefaultShaderSource): GLHBuildProgramResult {
     const _GL = this.graphicDevice.graphicContext;
-    const sanitizedVertexSource = OFShaderAnalizer.sanitize(sourceTarget.vertex);
-    const sanitizedFragmentSource = OFShaderAnalizer.sanitize(sourceTarget.fragment);
+    const result = OFGLHelper.buildProgram(_GL,
+      OFShaderAnalizer.sanitize(sourceTarget.vertex), OFShaderAnalizer.sanitize(sourceTarget.fragment));
 
-    const vertex = OFGLHelper.compileShader(_GL, sanitizedVertexSource, _GL.VERTEX_SHADER);
-    const fragment = OFGLHelper.compileShader(_GL, sanitizedFragmentSource, _GL.FRAGMENT_SHADER);
+    if (result.hasErrors) {
+      OFConsole.error(OFGLHelper, result.failedStage === 'link'
+        ? OFTranslations.Framework.GLHelper.createProgram
+        : OFTranslations.Framework.GLHelper.compileShader, result.errorMessage);
+    }
 
-    return OFGLHelper.createProgram(_GL, vertex, fragment);
+    return result;
   }
 }

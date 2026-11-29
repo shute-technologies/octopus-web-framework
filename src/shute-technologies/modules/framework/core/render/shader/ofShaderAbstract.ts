@@ -6,6 +6,7 @@ import { IOFMoreRenderArgs } from '../../../interfaces/iofMoreRenderArgs';
 import type { OFIShaderCodeInfoInputData } from '../../../../cross-cutting/shader-analizer/data/ofIShaderCodeInfoInputData';
 import { OFIShaderCodeInfo } from '../../../../cross-cutting/shader-analizer/data/ofIShaderCodeInfo';
 import { OFEnumShaderDataTypes } from '../../../../cross-cutting/shader-analizer/ofEnumShaderDataTypes';
+import type { GLHBuildProgramResult } from '../../../helpers/ofGLHelper';
 
 export class OFShaderAbstract extends OFBaseShader {
 
@@ -26,9 +27,15 @@ export class OFShaderAbstract extends OFBaseShader {
   private _attributeLocations: number[];
   private _colorPropIndexCount: number;
   private _texturePropIndexCount: number;
+  private _lastBuildResult: GLHBuildProgramResult = null;
 
   /** The inputs the shader's source declares. */
   get shaderCodeInfo(): OFIShaderCodeInfo { return this._shaderCodeInfo; }
+  /**
+   * The outcome of the last build: the constructor's, or the last updateShader()'s. When the constructor's failed,
+   * the shader has no program and draws nothing until an updateShader() succeeds.
+   */
+  get lastBuildResult(): GLHBuildProgramResult { return this._lastBuildResult; }
 
   constructor(protected readonly _shaderFactory: OFShaderFactory, sourceTarget: IOFDefaultShaderSource,
     shaderCodeInfo: OFIShaderCodeInfo) {
@@ -91,17 +98,30 @@ export class OFShaderAbstract extends OFBaseShader {
     return true;
   }
 
+  /**
+   * Builds a program from `sourceTarget` and, only when it compiled and linked, switches this shader to it and to
+   * `newShaderCodeInfo`, deleting the program it replaces. On a compile or link error the shader keeps its program,
+   * inputs and locations, and the returned result says which step failed, with its log (also logged, for callers
+   * that ignore the result). The constructor builds through here once.
+   */
   // tslint:disable-next-line: cyclomatic-complexity
-  updateShader(sourceTarget: IOFDefaultShaderSource, newShaderCodeInfo: OFIShaderCodeInfo): void {
+  updateShader(sourceTarget: IOFDefaultShaderSource, newShaderCodeInfo: OFIShaderCodeInfo): GLHBuildProgramResult {
     const _GL = this.graphicContext;
+    const result = this._shaderFactory.buildProgram(sourceTarget);
+
+    this._lastBuildResult = result;
+
+    if (result.hasErrors) {
+      return result;
+    }
+
+    // Built: from here on the shader moves to the new program. Clear variables
+    this._attributeInterleavedDataSize = 0;
+    this._colorPropIndexCount = 0;
+    this._texturePropIndexCount = 0;
 
     // Remove and reset old data and properties
     if (this._shaderCodeInfo) {
-      // Clear variables
-      this._attributeInterleavedDataSize = 0;
-      this._colorPropIndexCount = 0;
-      this._texturePropIndexCount = 0;
-
       // Remove old properties attached from the old ShaderCodeInfo:: Attributes
       for (let i = 0; i < this._shaderCodeInfo.attributeCount; i++) {
         const attributeData = this._shaderCodeInfo.attributes[i];
@@ -133,10 +153,16 @@ export class OFShaderAbstract extends OFBaseShader {
       }
     }
 
+    // The program being replaced is deleted. The device's program cache needs nothing: a deleted program is never
+    // used again, and the new one is a different object.
+    if (this._shaderProgram) {
+      _GL.deleteProgram(this._shaderProgram);
+    }
+
     // Update ShaderProgram and ShaderCodeInfo. A new program starts with every uniform at zero: nothing sent to the
     // old one counts.
     this._shaderCodeInfo = newShaderCodeInfo;
-    this._shaderProgram = this._shaderFactory.instanceShader(sourceTarget);
+    this._shaderProgram = result.shaderProgram;
     this._sentValues.clear();
 
     // Auto-Generate global variables for this context: Attributes
@@ -160,6 +186,8 @@ export class OFShaderAbstract extends OFBaseShader {
 
     // Auto-Generate global variables and functions
     this.precomputeUniformsLocation();
+
+    return result;
   }
 
   precomputeUniformsLocation(): void {

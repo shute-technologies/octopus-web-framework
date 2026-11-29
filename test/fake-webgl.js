@@ -4,6 +4,9 @@
 // Render targets: `extensions` maps extension names to what getExtension returns (default none),
 // `framebufferStatus` is what checkFramebufferStatus returns (default complete), and
 // `enabled` is the set of capabilities isEnabled reports (enable/disable keep it).
+// Shaders and programs: a shader whose source contains COMPILE_ERROR fails to compile, and a program
+// with an attached shader whose source contains LINK_ERROR fails to link. attachShader throws on a
+// missing shader, as WebGL does.
 
 function createFakeGL(attribLocations = {}) {
   const calls = [];
@@ -39,7 +42,28 @@ function createFakeGL(attribLocations = {}) {
       // Copy: callers may legitimately reuse the array after the call, as WebGL itself copies it.
       calls.push({ name: 'uniformMatrix4fv', args: [location, transpose, Array.from(matrix)] });
     },
-    bufferData(target, data, usage) { calls.push({ name: 'bufferData', args: [target, Array.from(data), usage] }); }
+    bufferData(target, data, usage) { calls.push({ name: 'bufferData', args: [target, Array.from(data), usage] }); },
+    createShader(type) {
+      calls.push({ name: 'createShader', args: [type] });
+      return { shader: calls.length, type, source: '' };
+    },
+    shaderSource(shader, source) { calls.push({ name: 'shaderSource', args: [shader, source] }); shader.source = source; },
+    getShaderParameter(shader, pname) {
+      calls.push({ name: 'getShaderParameter', args: [shader, pname] });
+      return pname === 'COMPILE_STATUS' ? !shader.source.includes('COMPILE_ERROR') : null;
+    },
+    getShaderInfoLog(shader) { return `${shader.type} did not compile`; },
+    createProgram() { calls.push({ name: 'createProgram', args: [] }); return { program: calls.length, shaders: [] }; },
+    attachShader(program, shader) {
+      calls.push({ name: 'attachShader', args: [program, shader] });
+      if (!shader) { throw new TypeError("Failed to execute 'attachShader': parameter 2 is not of type 'WebGLShader'."); }
+      program.shaders.push(shader);
+    },
+    getProgramParameter(program, pname) {
+      calls.push({ name: 'getProgramParameter', args: [program, pname] });
+      return pname === 'LINK_STATUS' ? !program.shaders.some((s) => s.source.includes('LINK_ERROR')) : null;
+    },
+    getProgramInfoLog() { return 'the program did not link'; }
   };
 
   return new Proxy(target, {
@@ -88,7 +112,11 @@ function makeAbstractShader(lib, uniforms, deviceCamera, options = {}) {
   const graphicDevice = options.graphicDevice || makeGraphicDevice(lib, createFakeGL(), deviceCamera);
   const gl = graphicDevice.graphicContext;
   const attributes = options.attributes || [['aVertexPosition', OFEnumShaderDataTypes.Vector3]];
-  const shaderFactory = { graphicDevice, instanceShader: () => ({ program: 'p' }) };
+  const shaderFactory = {
+    graphicDevice,
+    instanceShader: () => ({ program: 'p' }),
+    buildProgram: () => ({ shaderProgram: { program: 'p' }, hasErrors: false, errorMessage: null, failedStage: null })
+  };
   const shaderCodeInfo = {
     attributeCount: attributes.length,
     attributes: attributes.map(([inputName, inputVariableType]) => ({ inputName, inputVariableType })),

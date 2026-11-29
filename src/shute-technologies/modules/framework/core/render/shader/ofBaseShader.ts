@@ -98,7 +98,9 @@ export abstract class OFBaseShader implements OFIIsShaderAbstract {
   ) {
     this._graphicDevice = _shaderFactory.graphicDevice;
     this._renderCamera = this._graphicDevice.renderCamera;
-    this._shaderProgram = _shaderFactory.instanceShader(sourceTarget);
+    // An OFShaderAbstract builds its program itself (updateShader), so building one here too compiled every such
+    // shader twice and leaked the first program. Null for an OFShaderTexture/OFShaderPrimitive that did not build.
+    this._shaderProgram = isShaderAbstract ? null : _shaderFactory.instanceShader(sourceTarget);
     this._graphicContext = this._shaderFactory.graphicDevice.graphicContext;
 
     this._world = mat4.create();
