@@ -179,3 +179,52 @@ test('without createStereoPanner the panner falls back to an equal-power PannerN
   OFAudioDevice.connectNodes(device, source, panner);
   assert.ok(reaches(source, context.destination));
 });
+
+// --- F8: a pooled node is activated when it is handed out --------------------------------------
+
+test('requestGainNode hands out a different node each time, with no activate() from the caller', () => {
+  const device = silently(newDevice);
+
+  const first = device.requestGainNode();
+  const second = device.requestGainNode();
+
+  assert.notEqual(first, second);
+  assert.notEqual(first.webAudioNode, second.webAudioNode);
+  assert.equal(first.isAvailable, false);
+  assert.equal(second.isAvailable, false);
+});
+
+test('requestStereoPannerNode hands out a different node each time, with no activate() from the caller', () => {
+  const device = silently(newDevice);
+
+  const first = device.requestStereoPannerNode();
+  const second = device.requestStereoPannerNode();
+
+  assert.notEqual(first, second);
+  assert.notEqual(first.webAudioNode, second.webAudioNode);
+  assert.equal(first.isAvailable, false);
+});
+
+test('a requested node is not aged out of the pool while it is in use', () => {
+  const device = silently(newDevice);
+  const gain = device.requestGainNode();
+
+  device.update({ dt: 11 });
+  device.update({ dt: 0.016 });
+
+  assert.ok(gain.webAudioNode, 'the node in use must keep its AudioNode');
+  assert.equal(gain.isWaitingForDelete, false);
+});
+
+test('a released node is handed out again, active, and an extra activate() changes nothing', () => {
+  const device = silently(newDevice);
+  const gain = device.requestGainNode();
+  device.releaseNode(gain);
+
+  const again = device.requestGainNode();
+  again.activate();
+
+  assert.equal(again, gain);
+  assert.equal(again.isAvailable, false);
+  assert.notEqual(device.requestGainNode(), again);
+});

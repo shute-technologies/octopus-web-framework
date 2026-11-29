@@ -76,6 +76,11 @@ export class OFAudioDevice {
     }
   }
 
+  /**
+   * A pooled gain node, already active: it is not handed out again, nor aged out of the pool, until releaseNode().
+   * It used to come back still marked available, so the next request got the same node (and the pool could destroy
+   * it while it played) unless the caller remembered to call activate(); calling it as well changes nothing.
+   */
   requestGainNode(): OFAudioNodeObject<GainNode> {
     const audioNodeObj = this._audioNodePooler.getAvailableAudioNode(OFEnumAudioNodeType.GainNode);
 
@@ -84,9 +89,11 @@ export class OFAudioDevice {
       audioNodeObj.setWebAudioNode(gainNode, OFEnumAudioNodeType.GainNode);
     }
 
+    audioNodeObj.activate();
     return audioNodeObj as OFAudioNodeObject<GainNode>;
   }
 
+  /** A pooled stereo panner node, already active, as requestGainNode(). */
   requestStereoPannerNode(): OFAudioNodeObject<StereoPannerNode> {
     const audioNodeObj = this._audioNodePooler.getAvailableAudioNode(OFEnumAudioNodeType.StereoPannerNode);
 
@@ -100,6 +107,7 @@ export class OFAudioDevice {
       audioNodeObj.setWebAudioNode(stereoPannerNode, OFEnumAudioNodeType.StereoPannerNode);
     }
 
+    audioNodeObj.activate();
     return audioNodeObj as OFAudioNodeObject<StereoPannerNode>;
   }
 
