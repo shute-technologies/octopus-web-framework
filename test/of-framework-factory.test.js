@@ -58,3 +58,15 @@ test('after a push, the next pop and push pair works again', () => {
     assert.equal(OFFrameworkFactory.currentFramewok, first);
   });
 });
+
+test('setCurrentFramework refuses an identifier no framework has, with a warning', () => {
+  const { captureConsole } = require('./helpers');
+
+  withFrameworks((first) => {
+    // Two frameworks: identifiers 0 and 1. 2 is the next one create() would give, not an existing one.
+    const lines = captureConsole(() => OFFrameworkFactory.setCurrentFramework(2));
+
+    assert.equal(OFFrameworkFactory.currentFramewok, first);
+    assert.equal(lines.filter((l) => l.level === 'warn').length, 1);
+  });
+});

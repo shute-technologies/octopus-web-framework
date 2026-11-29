@@ -41,7 +41,8 @@ export class OFFrameworkFactory {
   }
 
   static setCurrentFramework(identifier: number): void {
-    if (identifier > OFFrameworkFactory._uniqueIdentifier || identifier < 0) {
+    // _uniqueIdentifier is the identifier the next create() gives: no framework has it yet.
+    if (identifier >= OFFrameworkFactory._uniqueIdentifier || identifier < 0) {
       OFConsole.warn(OFFrameworkFactory, OFTranslations.Framework.FrameworkFactory.outOfBounds, identifier.toString());
     } else {
       OFFrameworkFactory._currentFramework = identifier;
