@@ -152,7 +152,27 @@ export class OFSprite extends OFDrawable2D {
     return OFCollisionHelper.hitTestByPointSprite(this, x, y);
   }
 
-  protected updateGLBufferData(): void {
+  /**
+   * Leaves the sprite with no image, which it then skips drawing; the next image assigned rebuilds its quad. The
+   * `imageContent` setter cannot take null, and rebuilding the sprite gives its vertex buffer back to the pool, which
+   * deletes it later while a texture-coordinate attribute may still point at it (octopus 1.8, Doc/53 P2.5).
+   */
+  detachImage(): void {
+    this._imageContent = null;
+    this._imageHTML = null;
+    this._imageGLTexture = null;
+    this._quadTextCoords = null;
+
+    if (this._imageRect) {
+      this._imageRect.x = 0;
+      this._imageRect.y = 0;
+      this._imageRect.width = 0;
+      this._imageRect.height = 0;
+    }
+  }
+
+  /** Rebuilds the quad's texture coordinates and vertex buffer from the image; does nothing until the image is loaded. */
+  updateGLBufferData(): void {
     if (this._imageContent.isLoaded) {
       this._quadTextCoords = new OFQuadTextCoords(0, 1, 0, 1,
         this._imageHTML.width * 0.5, this._imageHTML.height * 0.5);

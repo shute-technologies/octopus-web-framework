@@ -30,6 +30,8 @@ export abstract class OFBaseShader implements OFIIsShaderAbstract {
   private _rotation: mat4;
 
   protected _shaderProgram: WebGLProgram;
+  // The log of the build the constructor made, when it failed.
+  private _buildError: string | null = null;
   protected _graphicContext: WebGLRenderingContext;
   protected _graphicDevice: OFGraphicDevice;
 
@@ -37,10 +39,28 @@ export abstract class OFBaseShader implements OFIIsShaderAbstract {
   // whoever draws with one sets this right before the draw.
   blendMode: OFEnumBlendMode = OFEnumBlendMode.Alpha;
 
-  /** Whether the shader has a linked program to draw with. False after a build that failed and left it none. */
-  get isLinked(): boolean { return !!this._shaderProgram; }
-  /** Why the shader's last build failed (the info log), or null when it did not; a shader with no program says so. */
-  get linkError(): string | null { return this._shaderProgram ? null : 'The shader has no linked program.'; }
+  /**
+   * Whether the shader has a program that linked: it exists and the context reports LINK_STATUS. A build that failed
+   * leaves the program null, so false. Asks the context each time; cache the answer if it is read every frame.
+   */
+  get isLinked(): boolean {
+    const gl = this._graphicContext;
+
+    if (!this._shaderProgram) { return false; }
+
+    return !(gl && typeof gl.getProgramParameter === 'function') || !!gl.getProgramParameter(this._shaderProgram, gl.LINK_STATUS);
+  }
+  /**
+   * The log of the last build that failed (the compile log, or the program's info log), or null when the shader is linked.
+   * A shader with no program and no log says so.
+   */
+  get linkError(): string | null {
+    if (this._buildError) { return this._buildError; }
+    if (!this._shaderProgram) { return 'The shader has no linked program.'; }
+    if (this.isLinked) { return null; }
+
+    return this._graphicContext.getProgramInfoLog(this._shaderProgram) || 'the program did not link';
+  }
   /** The bytes one vertex takes in the interleaved layout the shader's attributes declare; 0 for a shader that declares none. */
   get vertexStride(): number { return 0; }
 
@@ -107,7 +127,16 @@ export abstract class OFBaseShader implements OFIIsShaderAbstract {
     this._renderCamera = this._graphicDevice.renderCamera;
     // An OFShaderAbstract builds its program itself (updateShader), so building one here too compiled every such
     // shader twice and leaked the first program. Null for an OFShaderTexture/OFShaderPrimitive that did not build.
-    this._shaderProgram = isShaderAbstract ? null : _shaderFactory.instanceShader(sourceTarget);
+    if (isShaderAbstract) {
+      this._shaderProgram = null;
+    } else if (typeof _shaderFactory.buildProgram === 'function') {
+      const built = _shaderFactory.buildProgram(sourceTarget);
+
+      this._shaderProgram = built.shaderProgram;
+      this._buildError = built.hasErrors ? (built.errorMessage || 'the shader did not build') : null;
+    } else {
+      this._shaderProgram = _shaderFactory.instanceShader(sourceTarget);
+    }
     this._graphicContext = this._shaderFactory.graphicDevice.graphicContext;
 
     this._world = mat4.create();

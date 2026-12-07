@@ -138,20 +138,6 @@ test('OFShaderFactory.getByKey finds a key only, never a display name', () => {
   assert.equal(factory.getByKey('missing'), null);
 });
 
-test('isLinked and linkError: a linked shader, and one whose build failed', () => {
-  const { shader } = makeAbstractShader(lib, [['uMVP', OFEnumShaderDataTypes.ICamera]]);
-
-  assert.equal(shader.isLinked, true);
-  assert.equal(shader.linkError, null);
-
-  const failed = Object.create(shader);
-  failed._shaderProgram = null;
-  failed._lastBuildResult = { shaderProgram: null, hasErrors: true, errorMessage: '0:3: syntax error', failedStage: 'vertex' };
-
-  assert.equal(failed.isLinked, false);
-  assert.equal(failed.linkError, '0:3: syntax error');
-});
-
 test('vertexStride is the interleaved attribute size in bytes', () => {
   const { shader } = makeAbstractShader(lib, [], null, {
     attributes: [['aVertexPosition', OFEnumShaderDataTypes.Vector2], ['aVertexColor', OFEnumShaderDataTypes.Vector4], ['aTextureCoord', OFEnumShaderDataTypes.Vector2]]

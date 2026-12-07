@@ -46,6 +46,8 @@ export class OFGraphicDevice {
   // The explicit factors useBlendFactors() set last, [srcRgb, dstRgb, srcAlpha, dstAlpha]; null when a blend mode (or
   // nothing known) is what the context holds.
   private _customBlendFactors: number[] | null = null;
+  // The factors setBlendOverride() holds; while set, useBlendMode() and useBlendFactors() change no blend function.
+  private _blendOverride: number[] | null = null;
   // The colour mask useColorMask() set last, [r, g, b, a]; null when unknown, which always sets.
   private _colorMask: boolean[] | null = null;
   // The framebuffer bound through bindRenderTarget(); null is the canvas.
@@ -226,6 +228,9 @@ export class OFGraphicDevice {
     // Set on every call, before the early return: the next draw reads the shared value, not the context.
     this.sharedUniforms.set(OFGraphicDevice.premultiplyUniformName, OFGraphicDevice.premultipliesFor(mode) ? 1 : 0);
 
+    // An override holds the blend function: the mode is not applied and not remembered.
+    if (this._blendOverride) { return; }
+
     const inTarget = this._renderTargetStack.length > 0;
 
     if (this._currentBlendMode === mode && this._currentBlendInTarget === inTarget) { return; }
@@ -274,6 +279,8 @@ export class OFGraphicDevice {
    * and the next useBlendFactors() always sets after a mode. The shared premultiply uniform is left as it was.
    */
   useBlendFactors(srcRgb: number, dstRgb: number, srcAlpha: number, dstAlpha: number): void {
+    if (this._blendOverride) { return; }
+
     const known = this._customBlendFactors;
 
     if (known && known[0] === srcRgb && known[1] === dstRgb && known[2] === srcAlpha && known[3] === dstAlpha) { return; }
@@ -286,6 +293,37 @@ export class OFGraphicDevice {
     this._customBlendFactors = [srcRgb, dstRgb, srcAlpha, dstAlpha];
     // What the context holds is no blend mode now.
     this._currentBlendMode = undefined;
+  }
+
+  /**
+   * Holds the blend function at `factors` (octopus 1.8, Doc/53 P2.5), for a pass whose draws ask for a blend mode of
+   * their own (a batcher's draw calls useBlendMode) but must draw with factors no mode names. While it is set, the
+   * factors are applied through the cache (enabling BLEND only if the device does not know it is on), and useBlendMode()
+   * and useBlendFactors() change no blend function; the shared premultiply uniform still follows the mode asked for.
+   * `null` clears it and forgets the cached mode, so the next useBlendMode() sets for real. resetStateCache() clears it too.
+   */
+  setBlendOverride(factors: { srcRgb: number; dstRgb: number; srcAlpha: number; dstAlpha: number } | null): void {
+    if (!factors) {
+      this._blendOverride = null;
+      this._currentBlendMode = undefined;
+      this._customBlendFactors = null;
+      return;
+    }
+
+    const held = this._blendOverride;
+    const _GL = this._graphicContext;
+
+    if (held && held[0] === factors.srcRgb && held[1] === factors.dstRgb && held[2] === factors.srcAlpha && held[3] === factors.dstAlpha) {
+      return;
+    }
+
+    const blendIsOn = this._blendOverride !== null || this._customBlendFactors !== null ||
+      (this._currentBlendMode !== undefined && this._currentBlendMode !== OFEnumBlendMode.Replace);
+
+    if (!blendIsOn) { _GL.enable(_GL.BLEND); }
+
+    _GL.blendFuncSeparate(factors.srcRgb, factors.dstRgb, factors.srcAlpha, factors.dstAlpha);
+    this._blendOverride = [factors.srcRgb, factors.dstRgb, factors.srcAlpha, factors.dstAlpha];
   }
 
   /**
@@ -385,6 +423,7 @@ export class OFGraphicDevice {
   resetStateCache(): void {
     this._currentBlendMode = undefined;
     this._customBlendFactors = null;
+    this._blendOverride = null;
     this._colorMask = null;
     this._isShaderProgramKnown = false;
     this._boundArrayBuffer = undefined;

@@ -61,7 +61,7 @@ function createFakeGL(attribLocations = {}, extend = null) {
     },
     getProgramParameter(program, pname) {
       calls.push({ name: 'getProgramParameter', args: [program, pname] });
-      return pname === 'LINK_STATUS' ? !program.shaders.some((s) => s.source.includes('LINK_ERROR')) : null;
+      return pname === 'LINK_STATUS' ? !(program.shaders || []).some((s) => s.source.includes('LINK_ERROR')) : null;
     },
     getProgramInfoLog() { return 'the program did not link'; }
   };
@@ -174,7 +174,7 @@ function createFakeGL2(attribLocations = {}) {
     target.getProgramInfoLog = () => target.programInfoLog || 'the program did not link';
     target.getProgramParameter = (program, pname) => {
       record('getProgramParameter', [program, pname]);
-      if (pname === 'LINK_STATUS') { return !program.shaders.some((sh) => sh.source.includes('LINK_ERROR')); }
+      if (pname === 'LINK_STATUS') { return !(program.shaders || []).some((sh) => sh.source.includes('LINK_ERROR')); }
       if (pname === 'ACTIVE_ATTRIBUTES') { return target.reflection.attributes.length; }
       if (pname === 'ACTIVE_UNIFORMS') { return target.reflection.uniforms.length; }
       return null;
