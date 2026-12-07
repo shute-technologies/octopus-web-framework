@@ -69,10 +69,20 @@ test('Dependabot watches npm weekly (majors ignored) and the GitHub Actions mont
   assert.match(dependabot, /package-ecosystem: github-actions[\s\S]*?interval: monthly/);
 });
 
-test('package.json and the lockfile carry one version, and the repository is the shute-technologies one', () => {
+test('package.json and the lockfile carry one version (1.8.0), and the repository is the shute-technologies one', () => {
   const lock = JSON.parse(read('package-lock.json'));
 
   assert.equal(lock.version, packageJson.version);
   assert.equal(lock.packages[''].version, packageJson.version);
-  assert.equal(packageJson.repository.url, 'https://github.com/shute-technologies/octopus-web-framework');
+  assert.equal(packageJson.repository.url, 'git+https://github.com/shute-technologies/octopus-web-framework.git');
+});
+
+test('octopus 1.8.0: a minor release, with the new API exported from the entry beside the old one', () => {
+  const lib = require('../lib/index.js');
+
+  assert.equal(packageJson.version, '1.8.0');
+  for (const name of ['OFDevice', 'OFProgram', 'OFProgramError', 'OFQuadBatch', 'OFBuffer', 'OFTexture', 'OFDeviceRenderTarget', 'OFPipeline',
+    'OFGraphicDevice', 'OFSprite', 'OFPolygonBatcher', 'OFShaderFactory', 'OFRenderTarget']) {
+    assert.equal(typeof lib[name], 'function', name);
+  }
 });

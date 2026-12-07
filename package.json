@@ -1,6 +1,6 @@
 {
   "name": "shute-technologies.octopus-web-framework",
-  "version": "1.7.3",
+  "version": "1.8.0",
   "license": "MIT",
   "private": false,
   "main": "lib/index.js",
@@ -22,7 +22,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/shute-technologies/octopus-web-framework"
+    "url": "git+https://github.com/shute-technologies/octopus-web-framework.git"
   },
   "devDependencies": {
     "@types/gl-matrix": "^3.2.0",
