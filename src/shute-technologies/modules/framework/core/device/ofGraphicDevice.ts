@@ -42,6 +42,11 @@ export class OFGraphicDevice {
   private _currentBlendMode: OFEnumBlendMode;
   // Whether that blend mode was set while a render target was bound: Alpha differs there.
   private _currentBlendInTarget = false;
+  // The explicit factors useBlendFactors() set last, [srcRgb, dstRgb, srcAlpha, dstAlpha]; null when a blend mode (or
+  // nothing known) is what the context holds.
+  private _customBlendFactors: number[] | null = null;
+  // The colour mask useColorMask() set last, [r, g, b, a]; null when unknown, which always sets.
+  private _colorMask: boolean[] | null = null;
   // The framebuffer bound through bindRenderTarget(); null is the canvas.
   private _currentFramebuffer: WebGLFramebuffer | null = null;
   // What bindRenderTarget() replaced, restored by unbindRenderTarget(); nests.
@@ -255,6 +260,42 @@ export class OFGraphicDevice {
 
     this._currentBlendMode = mode;
     this._currentBlendInTarget = inTarget;
+    this._customBlendFactors = null;
+  }
+
+  /**
+   * Enables blending with explicit separate factors (octopus 1.8, Doc/53 P2.5), for a pass that needs a function no
+   * blend mode names, and skips the GL calls when these were the last factors set. It goes through the same cache as
+   * useBlendMode(): afterwards the next useBlendMode() always sets its mode, even the one set before these factors,
+   * and the next useBlendFactors() always sets after a mode. The shared premultiply uniform is left as it was.
+   */
+  useBlendFactors(srcRgb: number, dstRgb: number, srcAlpha: number, dstAlpha: number): void {
+    const known = this._customBlendFactors;
+
+    if (known && known[0] === srcRgb && known[1] === dstRgb && known[2] === srcAlpha && known[3] === dstAlpha) { return; }
+
+    const _GL = this._graphicContext;
+
+    _GL.enable(_GL.BLEND);
+    _GL.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+
+    this._customBlendFactors = [srcRgb, dstRgb, srcAlpha, dstAlpha];
+    // What the context holds is no blend mode now.
+    this._currentBlendMode = undefined;
+  }
+
+  /**
+   * Sets which colour channels draws write (octopus 1.8, Doc/53 P2.5), skipping the GL call when the mask is the one set
+   * last. resetStateCache() forgets it, so a host that sets the mask itself calls that afterwards. A pass that masks
+   * channels puts the mask back to all true when it is done.
+   */
+  useColorMask(red: boolean, green: boolean, blue: boolean, alpha: boolean): void {
+    const known = this._colorMask;
+
+    if (known && known[0] === red && known[1] === green && known[2] === blue && known[3] === alpha) { return; }
+
+    this._graphicContext.colorMask(red, green, blue, alpha);
+    this._colorMask = [red, green, blue, alpha];
   }
 
   /** Records the viewport and sets it on the context. */
@@ -339,6 +380,8 @@ export class OFGraphicDevice {
    */
   resetStateCache(): void {
     this._currentBlendMode = undefined;
+    this._customBlendFactors = null;
+    this._colorMask = null;
     this._isShaderProgramKnown = false;
     this._boundArrayBuffer = undefined;
     this._boundElementArrayBuffer = undefined;

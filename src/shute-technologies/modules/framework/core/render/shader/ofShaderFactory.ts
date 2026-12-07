@@ -45,6 +45,14 @@ export class OFShaderFactory {
     return shaderResult as T;
   }
 
+  /**
+   * The shader registered under `key` exactly, or null. Unlike retrieveShader(), a display name does not match: a shader
+   * registered under its UID is not handed back for a name another one shares (octopus 1.8, Doc/53 P2.5).
+   */
+  getByKey<T extends OFBaseShader = OFBaseShader>(key: string): T | null {
+    return Object.prototype.hasOwnProperty.call(this._shaderRepository, key) ? this._shaderRepository[key] as T : null;
+  }
+
   loadDefault(): void {
     this.addShader('ShaderPrimitive', new OFShaderPrimitive(this, OFDefaultShaderSources.SourcesShaderPrimitive));
     this.addShader('ShaderTexture', new OFShaderTexture(this, OFDefaultShaderSources.SourcesShaderTexture));

@@ -30,6 +30,15 @@ export class OFOptSpriteBatcher {
   // How this batcher's sprites blend. The shader is shared per name, so it is written before every draw.
   blendMode: OFEnumBlendMode = OFEnumBlendMode.Alpha;
 
+  /**
+   * The shader this batcher draws with. Assigning it switches the shader silently; null takes the default 'ShaderTexture'
+   * back. A host that swaps a shader for one draw reads this first and assigns it back after (octopus 1.8, Doc/53 P2.5).
+   */
+  get shader(): OFBaseShader { return this._shader; }
+  set shader(val: OFBaseShader) {
+    this._shader = val || this._graphicDevice.shaderFactory.retrieveShader<OFShaderTexture>('ShaderTexture');
+  }
+
   constructor () {
     this._graphicDevice = OFFrameworkFactory.currentFramewok.mainGraphicDevice;
     this._graphicContext = this._graphicDevice.graphicContext;

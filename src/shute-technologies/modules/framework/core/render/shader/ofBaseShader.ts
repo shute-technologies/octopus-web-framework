@@ -37,6 +37,13 @@ export abstract class OFBaseShader implements OFIIsShaderAbstract {
   // whoever draws with one sets this right before the draw.
   blendMode: OFEnumBlendMode = OFEnumBlendMode.Alpha;
 
+  /** Whether the shader has a linked program to draw with. False after a build that failed and left it none. */
+  get isLinked(): boolean { return !!this._shaderProgram; }
+  /** Why the shader's last build failed (the info log), or null when it did not; a shader with no program says so. */
+  get linkError(): string | null { return this._shaderProgram ? null : 'The shader has no linked program.'; }
+  /** The bytes one vertex takes in the interleaved layout the shader's attributes declare; 0 for a shader that declares none. */
+  get vertexStride(): number { return 0; }
+
   get name(): string { return this._name; }
   set name(val: string) {
     if (STUtils.isNullOrEmpty(this._name)) {

@@ -35,6 +35,13 @@ export abstract class OFDrawable2D {
   get iboObject(): OFVBOObject { return this._iboObject; }
   get hasSpriteBatch(): boolean { return !!this._spriteBatchInstance; }
 
+  /**
+   * The shader draw() uses. Assigning it switches the shader silently, as setShader() does; the host that swaps a
+   * shader for one draw reads this first and assigns it back after (octopus 1.8, Doc/53 P2.5).
+   */
+  get shader(): OFBaseShader { return this._shader; }
+  set shader(val: OFBaseShader) { this._shader = val; }
+
   abstract get color(): OFColor;
   abstract set color(val: OFColor);
 

@@ -19,6 +19,14 @@ export interface OFIPolygonBatcherUniformData {
   value: OFColor | WebGLTexture;
 }
 
+/** What `new OFPolygonBatcher(options)` takes (octopus 1.8, Doc/53 P2.5). Both are optional. */
+export interface OFPolygonBatcherOptions {
+  /** Floats per vertex in the polygons pushed, which rebases the indices of every polygon after the first. Default 8. */
+  floatsPerVertex?: number;
+  /** The shader to draw with, instead of the default 'SpineShaderTexture'. */
+  shader?: OFBaseShader;
+}
+
 export class OFPolygonBatcher {
   private static readonly MAX_VERTICES = 10920;
   private static readonly CURRENT_DEFAULT_SHADER = 'SpineShaderTexture';
@@ -41,6 +49,12 @@ export class OFPolygonBatcher {
 
   blendMode: OFEnumBlendMode = OFEnumBlendMode.Alpha;
 
+  /**
+   * Floats per vertex in the data pushPolygon() takes: the Spine layout's 8 unless the constructor's options (or a
+   * host that sets it) say another, as a custom shader's layout needs. pushQuads() names its own width.
+   */
+  floatsPerVertex = OFPolygonBatcher.FLOATS_PER_VERTEX;
+
   // Get a VBO for this object
   private _vBOObject: OFVBOObject;
   // Get a IBO for this object
@@ -58,7 +72,16 @@ export class OFPolygonBatcher {
     this._imageContent = val;
   }
 
-  constructor() {
+  /**
+   * The shader the batch draws with. Assigning it switches the shader silently (setShader() warns when the name is
+   * unchanged); null takes the default 'SpineShaderTexture' back.
+   */
+  get shader(): OFBaseShader { return this._shader; }
+  set shader(val: OFBaseShader) {
+    this._shader = val || this._graphicDevice.shaderFactory.retrieveShader(OFPolygonBatcher.CURRENT_DEFAULT_SHADER);
+  }
+
+  constructor(options?: OFPolygonBatcherOptions) {
     this._vertexCount = 0;
     this._indexCount = 0;
     this._imageContent = null;
@@ -67,7 +90,10 @@ export class OFPolygonBatcher {
     this._quadRuns = [];
 
     this._graphicDevice = OFFrameworkFactory.currentFramewok.mainGraphicDevice;
-    this._shader = this._graphicDevice.shaderFactory.retrieveShader(OFPolygonBatcher.CURRENT_DEFAULT_SHADER);
+    this._shader = options && options.shader
+      ? options.shader
+      : this._graphicDevice.shaderFactory.retrieveShader(OFPolygonBatcher.CURRENT_DEFAULT_SHADER);
+    if (options && options.floatsPerVertex > 0) { this.floatsPerVertex = options.floatsPerVertex; }
     this._GL = this._graphicDevice.graphicContext;
 
     // Get a VBO for this object
@@ -129,15 +155,18 @@ export class OFPolygonBatcher {
    * batch of quads only draws with the device's shared quad index buffer (OFGraphicDevice.quadIndexBuffer()).
    * Quads and pushPolygon() may be mixed in one batch, and draw in the order they were pushed.
    *
+   * `floatsPerVertex` is the quads' width: 8 unless a custom shader's layout is wider (1.8; Doc/53 P2.5). Omitted, it
+   * is 8 whatever the batcher's own `floatsPerVertex` says, so a 1.7.3 caller's quads keep their meaning.
+   *
    * `vertices` is kept until endDraw() copies it, so a caller must not change it before then. A batch draws at
    * most OFGraphicDevice.maxQuadsPerDraw quads, the most 16-bit indices reach.
    */
-  pushQuads(vertices: ArrayLike<number>, quadCount: number): void {
-    if (!vertices || !(quadCount > 0)) {
+  pushQuads(vertices: ArrayLike<number>, quadCount: number, floatsPerVertex = OFPolygonBatcher.FLOATS_PER_VERTEX): void {
+    if (!vertices || !(quadCount > 0) || !(floatsPerVertex > 0)) {
       return;
     }
 
-    const floatsPerQuad = OFPolygonBatcher.FLOATS_PER_VERTEX * 4;
+    const floatsPerQuad = floatsPerVertex * 4;
     const count = Math.min(Math.floor(quadCount), Math.floor(vertices.length / floatsPerQuad));
 
     if (count <= 0) {
@@ -146,7 +175,7 @@ export class OFPolygonBatcher {
 
     this._quadRuns.push({
       indexAt: this._indices.length,
-      firstVertex: this._vertexCount / OFPolygonBatcher.FLOATS_PER_VERTEX,
+      firstVertex: this._vertexCount / floatsPerVertex,
       quadCount: count
     });
     this._vertices.push({ array: vertices, count: this._vertexCount, length: count * floatsPerQuad });
@@ -161,8 +190,8 @@ export class OFPolygonBatcher {
     }
     // TODO: Should group them in drawGroups, and in the end draw everything
 
-    // 8 floats per vertex: aVertexPosition(2) + aVertexColor(4) + aTextureCoord(2).
-    const indexStart = this._vertexCount / 8;
+    // 8 floats per vertex unless set otherwise: aVertexPosition(2) + aVertexColor(4) + aTextureCoord(2).
+    const indexStart = this._vertexCount / (this.floatsPerVertex || OFPolygonBatcher.FLOATS_PER_VERTEX);
 
     // Rebase the *incoming* indices onto this batch. This loop used to walk `this._indices` (the
     // still-empty accumulator), so every batch uploaded an empty index buffer and then drew
