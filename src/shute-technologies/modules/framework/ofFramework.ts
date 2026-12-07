@@ -221,6 +221,13 @@ export class OFFramework {
     this._graphicDeviceManager.resize(width, height, oldWidth, oldHeight);
   }
 
+  /**
+   * Whether update() ends the frame (fires the devices' onFrameEnd listeners, RD-44) once the scene manager has run. True
+   * by default. A host that draws its world after update() (the engine does, in its own pass) sets this false and calls
+   * `graphicDevice.endFrame()` itself after that draw, so the listeners fire once, on the finished frame.
+   */
+  endsFrame = true;
+
   update(args: { dt: number }): void {
     if (this.hasCanvas) {
       OFFrameworkFactory.setCurrentFramework(this.frameworkIdentifier);
@@ -233,7 +240,7 @@ export class OFFramework {
       this._graphicDeviceManager.update(renderArgs);
       this._sceneManager.update(renderArgs);
       // The frame has drawn: hosts read pixels here (RD-44), in this same task.
-      this._graphicDeviceManager.endFrame();
+      if (this.endsFrame !== false) { this._graphicDeviceManager.endFrame(); }
       // Ages idle audio nodes out of the pool. Nothing called it before, so the pool only grew.
       this._audioDevice.update(renderArgs);
     }

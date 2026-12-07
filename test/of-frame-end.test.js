@@ -88,3 +88,34 @@ test('octopus 1.8 still creates its context with preserveDrawingBuffer: true', (
 
   assert.match(source, /preserveDrawingBuffer: true/);
 });
+
+test('OFFramework.endsFrame is true by default; set false, update() does not end the frame and the host does', () => {
+  const log = [];
+  const saved = { frameworks: OFFrameworkFactory._frameworks, current: OFFrameworkFactory._currentFramework };
+  const framework = Object.create(OFFramework.prototype);
+
+  Object.assign(framework, {
+    frameworkIdentifier: 0,
+    _parentDivNode: {},
+    _deltaTimeCorrector: { recomputeDeltaTime: (dt) => dt },
+    _graphicDeviceManager: { update: () => log.push('devices'), endFrame: () => log.push('frame end') },
+    _sceneManager: { update: () => log.push('scenes') },
+    _audioDevice: { update: () => log.push('audio') }
+  });
+  OFFrameworkFactory._frameworks = [framework];
+  OFFrameworkFactory._currentFramework = 0;
+
+  try {
+    // A framework made with Object.create has run no field initialisers: undefined reads as the default, true.
+    framework.update({ dt: 0.016 });
+    assert.equal(log.includes('frame end'), true);
+
+    log.length = 0;
+    framework.endsFrame = false;
+    framework.update({ dt: 0.016 });
+    assert.deepEqual(log, ['devices', 'scenes', 'audio']);
+  } finally {
+    OFFrameworkFactory._frameworks = saved.frameworks;
+    OFFrameworkFactory._currentFramework = saved.current;
+  }
+});
