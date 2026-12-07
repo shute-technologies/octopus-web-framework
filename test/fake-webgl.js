@@ -8,7 +8,7 @@
 // with an attached shader whose source contains LINK_ERROR fails to link. attachShader throws on a
 // missing shader, as WebGL does.
 
-function createFakeGL(attribLocations = {}) {
+function createFakeGL(attribLocations = {}, extend = null) {
   const calls = [];
   const target = {
     calls,
@@ -65,6 +65,8 @@ function createFakeGL(attribLocations = {}) {
     },
     getProgramInfoLog() { return 'the program did not link'; }
   };
+
+  if (extend) { extend(target, calls); }
 
   return new Proxy(target, {
     get(obj, prop) {
@@ -128,3 +130,73 @@ function makeAbstractShader(lib, uniforms, deviceCamera, options = {}) {
 }
 
 module.exports.makeAbstractShader = makeAbstractShader;
+
+/**
+ * A WebGL2 stand-in for octopus 1.8's OFDevice tests: createFakeGL plus the state getParameter reports (program, vertex
+ * array, array buffer, framebuffer, viewport, blend factors, colour mask, scissor box, active unit, texture, pixel
+ * store), vertex arrays, program reflection (`gl.reflection = { attributes: [{ name, type, size }], uniforms: [...] }`),
+ * and logs a test sets (`gl.shaderInfoLog = (shader) => ...`, `gl.programInfoLog`). A buffer's size is `bufferData`'s
+ * second argument when it is a number.
+ */
+function createFakeGL2(attribLocations = {}) {
+  return createFakeGL(attribLocations, (target, calls) => {
+    const record = (name, args) => calls.push({ name, args });
+    const bindings = target.bindings;
+
+    Object.assign(bindings, {
+      CURRENT_PROGRAM: null, VERTEX_ARRAY_BINDING: null, ARRAY_BUFFER_BINDING: null, ACTIVE_TEXTURE: 'TEXTURE0',
+      VIEWPORT: [0, 0, 300, 150], COLOR_WRITEMASK: [true, true, true, true], SCISSOR_BOX: [0, 0, 300, 150],
+      BLEND_SRC_RGB: 'ONE', BLEND_DST_RGB: 'ZERO', BLEND_SRC_ALPHA: 'ONE', BLEND_DST_ALPHA: 'ZERO',
+      UNPACK_FLIP_Y_WEBGL: false, UNPACK_PREMULTIPLY_ALPHA_WEBGL: false,
+      MAX_TEXTURE_IMAGE_UNITS: 16, MAX_TEXTURE_SIZE: 4096, MAX_VERTEX_ATTRIBS: 16
+    });
+    target.reflection = { attributes: [], uniforms: [] };
+    target.drawingBufferWidth = 300;
+    target.drawingBufferHeight = 150;
+    target.shaderInfoLog = null;
+    target.programInfoLog = null;
+
+    target.useProgram = (program) => { record('useProgram', [program]); bindings.CURRENT_PROGRAM = program; };
+    target.createVertexArray = () => { record('createVertexArray', []); return { vao: calls.length }; };
+    target.bindVertexArray = (vao) => { record('bindVertexArray', [vao]); bindings.VERTEX_ARRAY_BINDING = vao; };
+    target.bindBuffer = (t, buffer) => { record('bindBuffer', [t, buffer]); if (t === 'ARRAY_BUFFER') { bindings.ARRAY_BUFFER_BINDING = buffer; } };
+    target.activeTexture = (unit) => { record('activeTexture', [unit]); bindings.ACTIVE_TEXTURE = unit; };
+    target.viewport = (...args) => { record('viewport', args); bindings.VIEWPORT = args; };
+    target.scissor = (...args) => { record('scissor', args); bindings.SCISSOR_BOX = args; };
+    target.colorMask = (...args) => { record('colorMask', args); bindings.COLOR_WRITEMASK = args; };
+    target.blendFuncSeparate = (...args) => {
+      record('blendFuncSeparate', args);
+      [bindings.BLEND_SRC_RGB, bindings.BLEND_DST_RGB, bindings.BLEND_SRC_ALPHA, bindings.BLEND_DST_ALPHA] = args;
+    };
+    target.pixelStorei = (name, value) => { record('pixelStorei', [name, value]); bindings[name] = value; };
+    target.bufferData = (t, data, usage) => { record('bufferData', [t, typeof data === 'number' ? data : Array.from(data), usage]); };
+    target.getShaderInfoLog = (shader) => (target.shaderInfoLog ? target.shaderInfoLog(shader) : `${shader.type} did not compile`);
+    target.getProgramInfoLog = () => target.programInfoLog || 'the program did not link';
+    target.getProgramParameter = (program, pname) => {
+      record('getProgramParameter', [program, pname]);
+      if (pname === 'LINK_STATUS') { return !program.shaders.some((sh) => sh.source.includes('LINK_ERROR')); }
+      if (pname === 'ACTIVE_ATTRIBUTES') { return target.reflection.attributes.length; }
+      if (pname === 'ACTIVE_UNIFORMS') { return target.reflection.uniforms.length; }
+      return null;
+    };
+    target.getActiveAttrib = (program, index) => target.reflection.attributes[index];
+    target.getActiveUniform = (program, index) => target.reflection.uniforms[index];
+    target.getUniformLocation = (program, name) => { record('getUniformLocation', [program, name]); return `loc:${name}`; };
+  });
+}
+
+/** A canvas whose getContext hands out `gl` for 'webgl2' only; `requests` records each call and `listeners` each addEventListener. */
+function createFakeCanvas(gl) {
+  const canvas = {
+    requests: [],
+    listeners: {},
+    getContext(type, attributes) { canvas.requests.push({ type, attributes }); return type === 'webgl2' ? gl : null; },
+    addEventListener(name, listener) { canvas.listeners[name] = listener; },
+    removeEventListener(name) { delete canvas.listeners[name]; }
+  };
+
+  return canvas;
+}
+
+module.exports.createFakeGL2 = createFakeGL2;
+module.exports.createFakeCanvas = createFakeCanvas;
