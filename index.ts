@@ -1,5 +1,6 @@
 export * from './src/shute-technologies/modules/framework/settings/ofSettings'
 export * from './src/shute-technologies/modules/framework/common/ofDeltaTimeCorrector';
+export * from './src/shute-technologies/modules/framework/common/ofDisposable';
 export * from './src/shute-technologies/modules/framework/components/ofCBitmapTextfield2D';
 export * from './src/shute-technologies/modules/framework/core/ofCanvasContextManager';
 export * from './src/shute-technologies/modules/framework/core/content/ofBaseContent';

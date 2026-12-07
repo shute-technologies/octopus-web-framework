@@ -57,6 +57,13 @@ export class  OFGraphicDeviceManager {
     }
   }
 
+  /** Ends the frame of every device: their onFrameEnd() listeners run (RD-44). */
+  endFrame(): void {
+    for (const key of Object.keys(this._graphicDevices)) {
+      this._graphicDevices[key].endFrame();
+    }
+  }
+
   update (args: IOFRenderArgs) {
     for (const key of Object.keys(this._graphicDevices)) {
       this._graphicDevices[key].update(args);

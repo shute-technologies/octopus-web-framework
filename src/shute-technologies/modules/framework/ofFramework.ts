@@ -232,6 +232,8 @@ export class OFFramework {
 
       this._graphicDeviceManager.update(renderArgs);
       this._sceneManager.update(renderArgs);
+      // The frame has drawn: hosts read pixels here (RD-44), in this same task.
+      this._graphicDeviceManager.endFrame();
       // Ages idle audio nodes out of the pool. Nothing called it before, so the pool only grew.
       this._audioDevice.update(renderArgs);
     }

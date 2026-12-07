@@ -149,7 +149,7 @@ test('OFFramework.update drives the audio pool', () => {
     hasCanvas: true,
     frameworkIdentifier: 0,
     _deltaTimeCorrector: new OFDeltaTimeCorrector(),
-    _graphicDeviceManager: { update() {} },
+    _graphicDeviceManager: { update() {}, endFrame() {} },
     _sceneManager: { update() {} },
     _audioDevice: { update: (args) => audioUpdates.push(args) }
   };

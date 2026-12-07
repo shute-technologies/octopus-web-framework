@@ -6,6 +6,7 @@ import { OFDeviceOptimizationManager } from './optimization/gpu/ofDeviceOptimiza
 import { IOFRenderArgs } from '../../interfaces/iofRenderArgs';
 import { IOFCanvasElement } from '../ofCanvasContextManager';
 import { OFEnumBlendMode } from '../render/shader/ofEnumBlendMode';
+import { OFDisposable } from '../../common/ofDisposable';
 
 interface OFIRenderTargetState {
   // The framebuffer this entry's bindRenderTarget() bound, to check unbinds come in reverse order.
@@ -51,6 +52,9 @@ export class OFGraphicDevice {
   private _currentFramebuffer: WebGLFramebuffer | null = null;
   // What bindRenderTarget() replaced, restored by unbindRenderTarget(); nests.
   private readonly _renderTargetStack: OFIRenderTargetState[] = [];
+
+  // The listeners onFrameEnd() registered, in order.
+  private _frameEndListeners: Array<() => void> = [];
 
   clearColor: OFColor;
   /** Seconds since the framework started, summed from the frames' `dt`. Fills a `: Time` input. */
@@ -433,6 +437,45 @@ export class OFGraphicDevice {
 
     // _GL.enable(_GL.DEPTH_TEST);
     // _GL.depthFunc(_GL.LEQUAL);
+  }
+
+  /**
+   * Calls `listener` at the end of every frame, right after the frame's draw and in the same task (RD-44, octopus 1.8): a
+   * host reads pixels here, which the WebGL specification guarantees without preserveDrawingBuffer. OFFramework.update()
+   * fires it for every device once its scenes have drawn; a host that draws without the framework calls endFrame() itself.
+   */
+  onFrameEnd(listener: () => void): OFDisposable {
+    if (!this._frameEndListeners) { this._frameEndListeners = []; }
+    this._frameEndListeners.push(listener);
+
+    return {
+      dispose: () => {
+        const at = this._frameEndListeners.indexOf(listener);
+        if (at >= 0) { this._frameEndListeners.splice(at, 1); }
+      }
+    };
+  }
+
+  /**
+   * Runs the onFrameEnd() listeners, in registration order. A listener may dispose itself or another meanwhile. One
+   * that throws does not stop the rest; the first error is thrown after the last has run.
+   */
+  endFrame(): void {
+    if (!this._frameEndListeners) { return; }
+
+    const listeners = this._frameEndListeners.slice();
+    let failure: unknown;
+    let failed = false;
+
+    for (const listener of listeners) {
+      if (this._frameEndListeners.indexOf(listener) < 0) { continue; }
+
+      try { listener(); } catch (error) {
+        if (!failed) { failed = true; failure = error; }
+      }
+    }
+
+    if (failed) { throw failure; }
   }
 
   update (args: IOFRenderArgs): void {
