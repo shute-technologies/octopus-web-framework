@@ -24,7 +24,8 @@
   },
   "include": [
     "./src/shute-technologies/modules",
-    "./index.ts"
+    "./index.ts",
+    "./octopus2.ts"
   ],
   "exclude": [
     "node_modules",

@@ -2,7 +2,7 @@
 // fake WebGL2 context of test/fake-webgl.js, which records every call and reports the state a draw leaves.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const lib = require('../lib/index.js');
+const lib = { ...require('../lib/index.js'), ...require('../lib/octopus2.js') };
 const { createFakeGL2, createFakeCanvas } = require('./fake-webgl');
 
 const { OFDevice, OFProgram, OFProgramError, OFTexture, OFEnumBlendMode } = lib;

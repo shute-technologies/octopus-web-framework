@@ -86,11 +86,3 @@ export * from './src/shute-technologies/modules/cross-cutting/font-loader/data/o
 export * from './src/shute-technologies/modules/cross-cutting/font-loader/data/ofBitmapFontCharDescriptor';
 export * from './src/shute-technologies/modules/cross-cutting/font-loader/data/ofBitmapFontKerning';
 export * from './src/shute-technologies/modules/cross-cutting/font-loader/data/ofBitmapFontPage';
-export * from './src/shute-technologies/modules/octopus2/ofDeviceTypes';
-export * from './src/shute-technologies/modules/octopus2/ofDeviceResources';
-export * from './src/shute-technologies/modules/octopus2/ofPipeline';
-export * from './src/shute-technologies/modules/octopus2/ofProgram';
-export * from './src/shute-technologies/modules/octopus2/ofStateCacheV2';
-export * from './src/shute-technologies/modules/octopus2/ofVertexLayout';
-export * from './src/shute-technologies/modules/octopus2/ofQuadBatch';
-export * from './src/shute-technologies/modules/octopus2/ofDevice';
