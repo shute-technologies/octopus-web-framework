@@ -89,13 +89,10 @@ export class OFSpriteBatcher {
   }
 
   /**
-   * The shader this batcher draws with. Assigning it switches the shader silently; null takes the default 'ShaderTexture'
-   * back. A host that swaps a shader for one draw reads this first and assigns it back after (octopus 1.8, Doc/53 P2.5).
+   * The shader this batcher draws with. Assigning it switches the shader silently. A host that swaps a shader for one draw reads this first and assigns it back after (octopus 1.8, Doc/53 P2.5).
    */
   get shader(): OFBaseShader { return this._shader; }
-  set shader(val: OFBaseShader) {
-    this._shader = val || this._graphicDevice.shaderFactory.retrieveShader<OFShaderTexture>('ShaderTexture');
-  }
+  set shader(val: OFBaseShader) { this._shader = val; }
 
   constructor (spritePath: string) {
     this._graphicDevice = OFFrameworkFactory.currentFramewok.mainGraphicDevice;

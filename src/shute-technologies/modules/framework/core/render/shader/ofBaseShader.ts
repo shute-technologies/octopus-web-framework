@@ -46,20 +46,14 @@ export abstract class OFBaseShader implements OFIIsShaderAbstract {
   get isLinked(): boolean {
     const gl = this._graphicContext;
 
-    if (!this._shaderProgram) { return false; }
-
-    return !(gl && typeof gl.getProgramParameter === 'function') || !!gl.getProgramParameter(this._shaderProgram, gl.LINK_STATUS);
+    return !!this._shaderProgram && (!gl.getProgramParameter || !!gl.getProgramParameter(this._shaderProgram, gl.LINK_STATUS));
   }
   /**
    * The log of the last build that failed (the compile log, or the program's info log), or null when the shader is linked.
    * A shader with no program and no log says so.
    */
   get linkError(): string | null {
-    if (this._buildError) { return this._buildError; }
-    if (!this._shaderProgram) { return 'The shader has no linked program.'; }
-    if (this.isLinked) { return null; }
-
-    return this._graphicContext.getProgramInfoLog(this._shaderProgram) || 'the program did not link';
+    return this._buildError || (this.isLinked ? null : (this._shaderProgram && this._graphicContext.getProgramInfoLog(this._shaderProgram)) || 'not linked');
   }
   /** The bytes one vertex takes in the interleaved layout the shader's attributes declare; 0 for a shader that declares none. */
   get vertexStride(): number { return 0; }
@@ -127,16 +121,12 @@ export abstract class OFBaseShader implements OFIIsShaderAbstract {
     this._renderCamera = this._graphicDevice.renderCamera;
     // An OFShaderAbstract builds its program itself (updateShader), so building one here too compiled every such
     // shader twice and leaked the first program. Null for an OFShaderTexture/OFShaderPrimitive that did not build.
-    if (isShaderAbstract) {
-      this._shaderProgram = null;
-    } else if (typeof _shaderFactory.buildProgram === 'function') {
-      const built = _shaderFactory.buildProgram(sourceTarget);
+    const built = isShaderAbstract ? null : (_shaderFactory.buildProgram
+      ? _shaderFactory.buildProgram(sourceTarget)
+      : { shaderProgram: _shaderFactory.instanceShader(sourceTarget), errorMessage: null });
 
-      this._shaderProgram = built.shaderProgram;
-      this._buildError = built.hasErrors ? (built.errorMessage || 'the shader did not build') : null;
-    } else {
-      this._shaderProgram = _shaderFactory.instanceShader(sourceTarget);
-    }
+    this._shaderProgram = built && built.shaderProgram;
+    this._buildError = built && built.errorMessage;
     this._graphicContext = this._shaderFactory.graphicDevice.graphicContext;
 
     this._world = mat4.create();

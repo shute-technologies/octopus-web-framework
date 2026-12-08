@@ -53,7 +53,7 @@ export class OFPolygonBatcher {
    * Floats per vertex in the data pushPolygon() takes: the Spine layout's 8 unless the constructor's options (or a
    * host that sets it) say another, as a custom shader's layout needs. pushQuads() names its own width.
    */
-  floatsPerVertex = OFPolygonBatcher.FLOATS_PER_VERTEX;
+  floatsPerVertex = 8;
 
   // Get a VBO for this object
   private _vBOObject: OFVBOObject;
@@ -90,9 +90,7 @@ export class OFPolygonBatcher {
     this._quadRuns = [];
 
     this._graphicDevice = OFFrameworkFactory.currentFramewok.mainGraphicDevice;
-    this._shader = options && options.shader
-      ? options.shader
-      : this._graphicDevice.shaderFactory.retrieveShader(OFPolygonBatcher.CURRENT_DEFAULT_SHADER);
+    this.shader = options && options.shader;
     if (options && options.floatsPerVertex > 0) { this.floatsPerVertex = options.floatsPerVertex; }
     this._GL = this._graphicDevice.graphicContext;
 
@@ -161,8 +159,8 @@ export class OFPolygonBatcher {
    * `vertices` is kept until endDraw() copies it, so a caller must not change it before then. A batch draws at
    * most OFGraphicDevice.maxQuadsPerDraw quads, the most 16-bit indices reach.
    */
-  pushQuads(vertices: ArrayLike<number>, quadCount: number, floatsPerVertex = OFPolygonBatcher.FLOATS_PER_VERTEX): void {
-    if (!vertices || !(quadCount > 0) || !(floatsPerVertex > 0)) {
+  pushQuads(vertices: ArrayLike<number>, quadCount: number, floatsPerVertex = 8): void {
+    if (!vertices || !(quadCount > 0)) {
       return;
     }
 
@@ -191,7 +189,7 @@ export class OFPolygonBatcher {
     // TODO: Should group them in drawGroups, and in the end draw everything
 
     // 8 floats per vertex unless set otherwise: aVertexPosition(2) + aVertexColor(4) + aTextureCoord(2).
-    const indexStart = this._vertexCount / (this.floatsPerVertex || OFPolygonBatcher.FLOATS_PER_VERTEX);
+    const indexStart = this._vertexCount / (this.floatsPerVertex || 8);
 
     // Rebase the *incoming* indices onto this batch. This loop used to walk `this._indices` (the
     // still-empty accumulator), so every batch uploaded an empty index buffer and then drew

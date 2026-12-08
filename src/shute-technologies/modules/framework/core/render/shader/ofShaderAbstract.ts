@@ -32,13 +32,11 @@ export class OFShaderAbstract extends OFBaseShader {
   override get linkError(): string | null {
     const last = this._lastBuildResult;
 
-    if (last && last.hasErrors) { return last.errorMessage || 'The shader did not build.'; }
-
-    return super.linkError;
+    return last && last.hasErrors ? last.errorMessage : super.linkError;
   }
 
   /** The bytes one vertex takes in the interleaved layout the attributes declare (position, colour, uv, ...). */
-  override get vertexStride(): number { return this._attributeInterleavedDataSize || 0; }
+  override get vertexStride(): number { return this._attributeInterleavedDataSize; }
 
   /** The inputs the shader's source declares. */
   get shaderCodeInfo(): OFIShaderCodeInfo { return this._shaderCodeInfo; }

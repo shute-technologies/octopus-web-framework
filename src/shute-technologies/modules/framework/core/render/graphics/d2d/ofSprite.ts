@@ -158,17 +158,11 @@ export class OFSprite extends OFDrawable2D {
    * deletes it later while a texture-coordinate attribute may still point at it (octopus 1.8, Doc/53 P2.5).
    */
   detachImage(): void {
-    this._imageContent = null;
-    this._imageHTML = null;
-    this._imageGLTexture = null;
-    this._quadTextCoords = null;
+    const rect = this._imageRect;
 
-    if (this._imageRect) {
-      this._imageRect.x = 0;
-      this._imageRect.y = 0;
-      this._imageRect.width = 0;
-      this._imageRect.height = 0;
-    }
+    this._imageContent = this._imageHTML = this._imageGLTexture = this._quadTextCoords = null;
+
+    if (rect) { rect.x = rect.y = rect.width = rect.height = 0; }
   }
 
   /** Rebuilds the quad's texture coordinates and vertex buffer from the image; does nothing until the image is loaded. */

@@ -50,7 +50,9 @@ export class OFShaderFactory {
    * registered under its UID is not handed back for a name another one shares (octopus 1.8, Doc/53 P2.5).
    */
   getByKey<T extends OFBaseShader = OFBaseShader>(key: string): T | null {
-    return Object.prototype.hasOwnProperty.call(this._shaderRepository, key) ? this._shaderRepository[key] as T : null;
+    const repository = this._shaderRepository;
+
+    return repository.hasOwnProperty(key) ? repository[key] as T : null;
   }
 
   loadDefault(): void {

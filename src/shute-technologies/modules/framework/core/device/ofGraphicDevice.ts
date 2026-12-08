@@ -6,7 +6,7 @@ import { OFDeviceOptimizationManager } from './optimization/gpu/ofDeviceOptimiza
 import { IOFRenderArgs } from '../../interfaces/iofRenderArgs';
 import { IOFCanvasElement } from '../ofCanvasContextManager';
 import { OFEnumBlendMode } from '../render/shader/ofEnumBlendMode';
-import { OFDisposable } from '../../common/ofDisposable';
+import type { OFDisposable } from '../../common/ofDisposable';
 
 interface OFIRenderTargetState {
   // The framebuffer this entry's bindRenderTarget() bound, to check unbinds come in reverse order.
@@ -43,11 +43,10 @@ export class OFGraphicDevice {
   private _currentBlendMode: OFEnumBlendMode;
   // Whether that blend mode was set while a render target was bound: Alpha differs there.
   private _currentBlendInTarget = false;
-  // The explicit factors useBlendFactors() set last, [srcRgb, dstRgb, srcAlpha, dstAlpha]; null when a blend mode (or
-  // nothing known) is what the context holds.
-  private _customBlendFactors: number[] | null = null;
-  // The factors setBlendOverride() holds; while set, useBlendMode() and useBlendFactors() change no blend function.
-  private _blendOverride: number[] | null = null;
+  // The factors useBlendFactors() or setBlendOverride() set, [srcRgb, dstRgb, srcAlpha, dstAlpha]; null when a blend mode
+  // (or nothing known) is what the context holds. _blendLocked: they came from setBlendOverride(), which holds them.
+  private _blendSet: number[] | null = null;
+  private _blendLocked = false;
   // The colour mask useColorMask() set last, [r, g, b, a]; null when unknown, which always sets.
   private _colorMask: boolean[] | null = null;
   // The framebuffer bound through bindRenderTarget(); null is the canvas.
@@ -56,7 +55,7 @@ export class OFGraphicDevice {
   private readonly _renderTargetStack: OFIRenderTargetState[] = [];
 
   // The listeners onFrameEnd() registered, in order.
-  private _frameEndListeners: Array<() => void> = [];
+  private _endListeners: Array<() => void> = [];
 
   clearColor: OFColor;
   /** Seconds since the framework started, summed from the frames' `dt`. Fills a `: Time` input. */
@@ -229,7 +228,7 @@ export class OFGraphicDevice {
     this.sharedUniforms.set(OFGraphicDevice.premultiplyUniformName, OFGraphicDevice.premultipliesFor(mode) ? 1 : 0);
 
     // An override holds the blend function: the mode is not applied and not remembered.
-    if (this._blendOverride) { return; }
+    if (this._blendLocked) { return; }
 
     const inTarget = this._renderTargetStack.length > 0;
 
@@ -269,30 +268,18 @@ export class OFGraphicDevice {
 
     this._currentBlendMode = mode;
     this._currentBlendInTarget = inTarget;
-    this._customBlendFactors = null;
+    this._blendSet = null;
   }
 
   /**
    * Enables blending with explicit separate factors (octopus 1.8, Doc/53 P2.5), for a pass that needs a function no
    * blend mode names, and skips the GL calls when these were the last factors set. It goes through the same cache as
    * useBlendMode(): afterwards the next useBlendMode() always sets its mode, even the one set before these factors,
-   * and the next useBlendFactors() always sets after a mode. The shared premultiply uniform is left as it was.
+   * and the next useBlendFactors() always sets after a mode. The shared premultiply uniform is left as it was. Does
+   * nothing while setBlendOverride() holds factors.
    */
   useBlendFactors(srcRgb: number, dstRgb: number, srcAlpha: number, dstAlpha: number): void {
-    if (this._blendOverride) { return; }
-
-    const known = this._customBlendFactors;
-
-    if (known && known[0] === srcRgb && known[1] === dstRgb && known[2] === srcAlpha && known[3] === dstAlpha) { return; }
-
-    const _GL = this._graphicContext;
-
-    _GL.enable(_GL.BLEND);
-    _GL.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
-
-    this._customBlendFactors = [srcRgb, dstRgb, srcAlpha, dstAlpha];
-    // What the context holds is no blend mode now.
-    this._currentBlendMode = undefined;
+    this.holdBlend([srcRgb, dstRgb, srcAlpha, dstAlpha], false);
   }
 
   /**
@@ -303,27 +290,30 @@ export class OFGraphicDevice {
    * `null` clears it and forgets the cached mode, so the next useBlendMode() sets for real. resetStateCache() clears it too.
    */
   setBlendOverride(factors: { srcRgb: number; dstRgb: number; srcAlpha: number; dstAlpha: number } | null): void {
-    if (!factors) {
-      this._blendOverride = null;
+    if (factors) {
+      this.holdBlend([factors.srcRgb, factors.dstRgb, factors.srcAlpha, factors.dstAlpha], true);
+    } else {
+      this._blendSet = null;
+      this._blendLocked = false;
       this._currentBlendMode = undefined;
-      this._customBlendFactors = null;
-      return;
     }
+  }
 
-    const held = this._blendOverride;
+  private holdBlend(f: number[], lock: boolean): void {
+    const held = this._blendSet;
+    const mode = this._currentBlendMode;
     const _GL = this._graphicContext;
 
-    if (held && held[0] === factors.srcRgb && held[1] === factors.dstRgb && held[2] === factors.srcAlpha && held[3] === factors.dstAlpha) {
-      return;
-    }
+    if (this._blendLocked && !lock) { return; }
 
-    const blendIsOn = this._blendOverride !== null || this._customBlendFactors !== null ||
-      (this._currentBlendMode !== undefined && this._currentBlendMode !== OFEnumBlendMode.Replace);
+    if (held && held.every((v, i) => v === f[i])) { this._blendLocked = lock; return; }
 
-    if (!blendIsOn) { _GL.enable(_GL.BLEND); }
+    if (!(held || (mode !== undefined && mode !== OFEnumBlendMode.Replace))) { _GL.enable(_GL.BLEND); }
 
-    _GL.blendFuncSeparate(factors.srcRgb, factors.dstRgb, factors.srcAlpha, factors.dstAlpha);
-    this._blendOverride = [factors.srcRgb, factors.dstRgb, factors.srcAlpha, factors.dstAlpha];
+    _GL.blendFuncSeparate(f[0], f[1], f[2], f[3]);
+    this._blendSet = f;
+    this._blendLocked = lock;
+    this._currentBlendMode = undefined;
   }
 
   /**
@@ -332,12 +322,12 @@ export class OFGraphicDevice {
    * channels puts the mask back to all true when it is done.
    */
   useColorMask(red: boolean, green: boolean, blue: boolean, alpha: boolean): void {
-    const known = this._colorMask;
+    const mask = [red, green, blue, alpha];
 
-    if (known && known[0] === red && known[1] === green && known[2] === blue && known[3] === alpha) { return; }
+    if (this._colorMask && this._colorMask.every((v, i) => v === mask[i])) { return; }
 
     this._graphicContext.colorMask(red, green, blue, alpha);
-    this._colorMask = [red, green, blue, alpha];
+    this._colorMask = mask;
   }
 
   /** Records the viewport and sets it on the context. */
@@ -422,8 +412,8 @@ export class OFGraphicDevice {
    */
   resetStateCache(): void {
     this._currentBlendMode = undefined;
-    this._customBlendFactors = null;
-    this._blendOverride = null;
+    this._blendSet = null;
+    this._blendLocked = false;
     this._colorMask = null;
     this._isShaderProgramKnown = false;
     this._boundArrayBuffer = undefined;
@@ -484,15 +474,11 @@ export class OFGraphicDevice {
    * fires it for every device once its scenes have drawn; a host that draws without the framework calls endFrame() itself.
    */
   onFrameEnd(listener: () => void): OFDisposable {
-    if (!this._frameEndListeners) { this._frameEndListeners = []; }
-    this._frameEndListeners.push(listener);
+    const listeners = this._endListeners || (this._endListeners = []);
 
-    return {
-      dispose: () => {
-        const at = this._frameEndListeners.indexOf(listener);
-        if (at >= 0) { this._frameEndListeners.splice(at, 1); }
-      }
-    };
+    listeners.push(listener);
+
+    return { dispose: () => { const at = listeners.indexOf(listener); if (at >= 0) { listeners.splice(at, 1); } } };
   }
 
   /**
@@ -500,21 +486,14 @@ export class OFGraphicDevice {
    * that throws does not stop the rest; the first error is thrown after the last has run.
    */
   endFrame(): void {
-    if (!this._frameEndListeners) { return; }
+    const listeners = this._endListeners || [];
+    const errors: unknown[] = [];
 
-    const listeners = this._frameEndListeners.slice();
-    let failure: unknown;
-    let failed = false;
-
-    for (const listener of listeners) {
-      if (this._frameEndListeners.indexOf(listener) < 0) { continue; }
-
-      try { listener(); } catch (error) {
-        if (!failed) { failed = true; failure = error; }
-      }
+    for (const listener of listeners.slice()) {
+      if (listeners.indexOf(listener) >= 0) { try { listener(); } catch (e) { errors.push(e); } }
     }
 
-    if (failed) { throw failure; }
+    if (errors.length) { throw errors[0]; }
   }
 
   update (args: IOFRenderArgs): void {
