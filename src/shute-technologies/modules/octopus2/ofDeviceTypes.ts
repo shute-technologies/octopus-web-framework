@@ -17,6 +17,8 @@ export interface OFDeviceOptions {
   preserveDrawingBuffer?: boolean;
   premultipliedAlpha?: boolean;
   powerPreference?: 'default' | 'low-power' | 'high-performance';
+  /** A low-latency canvas, decoupled from the page's compositing where the browser has it. Default: the browser's. */
+  desynchronized?: boolean;
   /**
    * A development flag (RD-36): after every draw the cache is compared with what `getParameter` reports, and a draw
    * that finds a difference throws. Costs a dozen queries a draw; leave it off in a release.
@@ -131,7 +133,7 @@ export interface OFVertexLayout {
 
 export type OFUniformValue = number | boolean | ArrayLike<number>;
 
-export type OFDrawMode = 'triangles' | 'triangle-strip' | 'lines' | 'line-strip' | 'points';
+export type OFDrawMode = 'triangles' | 'triangle-strip' | 'triangle-fan' | 'lines' | 'line-strip' | 'line-loop' | 'points';
 
 /** What `OFDevice.draw` takes: everything one draw needs, so nothing is left bound from the last one. */
 export interface OFDrawCall {

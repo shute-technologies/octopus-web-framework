@@ -97,6 +97,35 @@ export class OFProgram {
     return new OFProgram(cache, handle, OFProgram.reflectAttributes(gl, handle), OFProgram.reflectUniforms(gl, handle));
   }
 
+  /**
+   * Every error of building `vertex` and `fragment`: each stage's that did not compile, else the link's; empty when the
+   * program builds. Nothing is kept: for an editor that reports both stages at once (`OFDevice.checkProgram`).
+   */
+  static check(cache: OFStateCacheV2, vertex: string, fragment: string): OFProgramError[] {
+    const gl = cache.gl;
+    const compiledVertex = OFProgram.compileStage(gl, vertex, gl.VERTEX_SHADER, 'vertex');
+    const compiledFragment = OFProgram.compileStage(gl, fragment, gl.FRAGMENT_SHADER, 'fragment');
+    const errors = [compiledVertex, compiledFragment].filter((stage) => stage instanceof OFProgramError) as OFProgramError[];
+
+    if (errors.length > 0) {
+      if (!(compiledVertex instanceof OFProgramError)) { gl.deleteShader(compiledVertex); }
+      if (!(compiledFragment instanceof OFProgramError)) { gl.deleteShader(compiledFragment); }
+
+      return errors;
+    }
+
+    const built = OFProgram.compile(cache, vertex, fragment);
+
+    gl.deleteShader(compiledVertex as WebGLShader);
+    gl.deleteShader(compiledFragment as WebGLShader);
+
+    if (built instanceof OFProgramError) { return [built]; }
+
+    built.dispose();
+
+    return [];
+  }
+
   /** Sends `value` to the uniform `name`, unless it is the value sent last. A name the program does not declare is ignored. */
   setUniform(name: string, value: OFUniformValue): void {
     const uniform = this.uniforms.get(name);

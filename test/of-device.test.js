@@ -66,8 +66,9 @@ test('create asks for a WebGL2 context whose drawing buffer is not preserved, an
 test('preserveDrawingBuffer is true only when the options say so', () => {
   const canvas = createFakeCanvas(createFakeGL2());
 
-  OFDevice.create(canvas, { preserveDrawingBuffer: true, alpha: true, antialias: false });
+  OFDevice.create(canvas, { preserveDrawingBuffer: true, alpha: true, antialias: false, desynchronized: true });
 
+  assert.equal(canvas.requests[0].attributes.desynchronized, true);
   assert.equal(canvas.requests[0].attributes.preserveDrawingBuffer, true);
   assert.equal(canvas.requests[0].attributes.alpha, true);
   assert.equal(canvas.requests[0].attributes.antialias, false);
@@ -792,4 +793,25 @@ test('currentTarget and targetDepth follow beginTarget and endTarget', () => {
   s.device.endTarget();
   assert.equal(s.device.currentTarget, null);
   assert.equal(s.device.targetDepth, 0);
+});
+
+test('checkProgram reports both stages\' errors at once and keeps nothing', () => {
+  const s = setup();
+  s.gl.shaderInfoLog = (shader) => (shader.source.includes('vertex') ? 'ERROR: 0:3: vertex broken' : 'ERROR: 0:7: fragment broken');
+  const programsBefore = s.device.counters.programs;
+
+  const errors = s.device.checkProgram('COMPILE_ERROR vertex', 'COMPILE_ERROR fragment');
+
+  assert.deepEqual(errors.map((e) => [e.stage, e.line]), [['vertex', 3], ['fragment', 7]]);
+  assert.equal(s.device.counters.programs, programsBefore);
+});
+
+test('checkProgram is empty for a program that builds, and deletes what it built', () => {
+  const s = setup();
+  const programsBefore = s.device.counters.programs;
+  s.gl.calls.length = 0;
+
+  assert.deepEqual(s.device.checkProgram('v', 'f'), []);
+  assert.equal(s.device.counters.programs, programsBefore);
+  assert.equal(s.gl.callsTo('deleteProgram').length, 1);
 });

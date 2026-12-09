@@ -89,6 +89,7 @@ export class OFDevice {
     if (options.antialias !== undefined) { attributes.antialias = options.antialias; }
     if (options.premultipliedAlpha !== undefined) { attributes.premultipliedAlpha = options.premultipliedAlpha; }
     if (options.powerPreference !== undefined) { attributes.powerPreference = options.powerPreference; }
+    if (options.desynchronized !== undefined) { attributes.desynchronized = options.desynchronized; }
 
     const gl = canvas.getContext('webgl2', attributes) as WebGL2RenderingContext | null;
 
@@ -112,6 +113,11 @@ export class OFDevice {
   /** The program, or an OFProgramError saying which stage failed, at which line, and why (RD-37). Never throws for a bad source. */
   createProgram(vertex: string, fragment: string): OFProgram | OFProgramError {
     return OFProgram.compile(this._cache, vertex, fragment);
+  }
+
+  /** Every error building the program would report, both stages' at once; empty when it builds. Keeps nothing. */
+  checkProgram(vertex: string, fragment: string): OFProgramError[] {
+    return OFProgram.check(this._cache, vertex, fragment);
   }
 
   /** Blend (a mode or explicit factors), colour mask and scissor, resolved once; draws name it. */
@@ -316,8 +322,10 @@ export class OFDevice {
   private static modeOf(gl: WebGL2RenderingContext, mode: OFDrawMode | undefined): number {
     switch (mode) {
       case 'triangle-strip': return gl.TRIANGLE_STRIP;
+      case 'triangle-fan': return gl.TRIANGLE_FAN;
       case 'lines': return gl.LINES;
       case 'line-strip': return gl.LINE_STRIP;
+      case 'line-loop': return gl.LINE_LOOP;
       case 'points': return gl.POINTS;
       default: return gl.TRIANGLES;
     }
