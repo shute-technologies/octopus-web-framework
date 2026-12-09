@@ -1,6 +1,6 @@
 import { OFAudioDevice } from "../../ofAudioDevice";
 import { OFAudioNodePooler } from "./ofAudioNodePooler";
-import { IOFRenderArgs } from "../../../../interfaces/iofRenderArgs";
+import type { OFFrameArgs } from "../../../../common/ofFrameArgs";
 
 export class OFAudioDeviceOptimizationManager {
 
@@ -13,7 +13,7 @@ export class OFAudioDeviceOptimizationManager {
     this._audioNodePooler.initialize();
   }
 
-  update(args: IOFRenderArgs): void {
+  update(args: OFFrameArgs): void {
     this._audioNodePooler.update(args);
   }
 }

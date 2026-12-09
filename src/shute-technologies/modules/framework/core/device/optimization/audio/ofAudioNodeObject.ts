@@ -1,6 +1,6 @@
 import { OFAudioNodePooler } from "./ofAudioNodePooler";
 import { OFEnumAudioNodeType } from "./ofEnumAudioNodeType";
-import { IOFRenderArgs } from "../../../../interfaces/iofRenderArgs";
+import type { OFFrameArgs } from "../../../../common/ofFrameArgs";
 
 export class OFAudioNodeObject<T extends AudioNode> {
   static readonly defaultNodeLifeTime = 10000 / 1000.0;
@@ -57,7 +57,7 @@ export class OFAudioNodeObject<T extends AudioNode> {
     this.isWaitingForDelete = false;
   }
 
-  update(args: IOFRenderArgs): void {
+  update(args: OFFrameArgs): void {
     if (this._isAvailable) {
       this._lifeTime -= args.dt;
 

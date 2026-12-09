@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { OFAudioDevice, OFFramework, OFDeltaTimeCorrector } = require('../lib/index.js');
+const { OFAudioDevice } = require('../lib/index.js');
 const { reaches, makeAudioDeviceFactory } = require('./fake-web-audio');
 const { captureConsole } = require('./helpers');
 
@@ -139,25 +139,8 @@ test('device.update ages idle nodes out of the pool', () => {
 });
 
 test('device.update is safe when audio is not supported', () => {
-  const device = new OFAudioDevice({ frameworkIdentifier: 0 });
+  const device = new OFAudioDevice();
   assert.doesNotThrow(() => device.update({ dt: 0.016 }));
-});
-
-test('OFFramework.update drives the audio pool', () => {
-  const audioUpdates = [];
-  const fakeFramework = {
-    hasCanvas: true,
-    frameworkIdentifier: 0,
-    _deltaTimeCorrector: new OFDeltaTimeCorrector(),
-    _graphicDeviceManager: { update() {}, endFrame() {} },
-    _sceneManager: { update() {} },
-    _audioDevice: { update: (args) => audioUpdates.push(args) }
-  };
-
-  silently(() => OFFramework.prototype.update.call(fakeFramework, { dt: 0.016 }));
-
-  assert.equal(audioUpdates.length, 1);
-  assert.equal(audioUpdates[0].framework, fakeFramework);
 });
 
 test('without createStereoPanner the panner falls back to an equal-power PannerNode with `pan`', () => {

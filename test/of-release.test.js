@@ -69,7 +69,7 @@ test('Dependabot watches npm weekly (majors ignored) and the GitHub Actions mont
   assert.match(dependabot, /package-ecosystem: github-actions[\s\S]*?interval: monthly/);
 });
 
-test('package.json and the lockfile carry one version (1.8.0), and the repository is the shute-technologies one', () => {
+test('package.json and the lockfile carry one version (2.0.0), and the repository is the shute-technologies one', () => {
   const lock = JSON.parse(read('package-lock.json'));
 
   assert.equal(lock.version, packageJson.version);
@@ -77,12 +77,22 @@ test('package.json and the lockfile carry one version (1.8.0), and the repositor
   assert.equal(packageJson.repository.url, 'git+https://github.com/shute-technologies/octopus-web-framework.git');
 });
 
-test('octopus 1.8.0: a minor release, with the new API in its own entry point beside the old one', () => {
-  const lib = { ...require('../lib/index.js'), ...require('../lib/octopus2.js') };
+test('octopus 2.0.0: a major release, the device API at the root and the old API gone (RD-40, RD-41)', () => {
+  const lib = require('../lib/index.js');
 
-  assert.equal(packageJson.version, '1.8.0');
-  for (const name of ['OFDevice', 'OFProgram', 'OFProgramError', 'OFQuadBatch', 'OFBuffer', 'OFTexture', 'OFDeviceRenderTarget', 'OFPipeline',
-    'OFGraphicDevice', 'OFSprite', 'OFPolygonBatcher', 'OFShaderFactory', 'OFRenderTarget']) {
+  assert.equal(packageJson.version, '2.0.0');
+  for (const name of ['OFDevice', 'OFProgram', 'OFProgramError', 'OFQuadBatch', 'OFBuffer', 'OFTexture', 'OFRenderTarget', 'OFPipeline']) {
     assert.equal(typeof lib[name], 'function', name);
   }
+  for (const name of ['OFGraphicDevice', 'OFSprite', 'OFPolygonBatcher', 'OFShaderFactory', 'OFFramework']) {
+    assert.equal(name in lib, false, name);
+  }
+});
+
+test('the CHANGELOG has a 2.0.0 entry that names what was removed and what replaces it', () => {
+  const changelog = read('CHANGELOG.md');
+
+  assert.match(changelog, /## 2\.0\.0/);
+  assert.match(changelog, /OFFramework/);
+  assert.match(changelog, /OFDevice/);
 });

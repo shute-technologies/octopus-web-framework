@@ -57,7 +57,7 @@ function makeAudioDeviceFactory(OFAudioDevice, contextOptions) {
   return () => {
     global.window.AudioContext = function () { return new FakeAudioContext(contextOptions); };
     global.AudioContext = global.window.AudioContext;
-    const device = new OFAudioDevice({ frameworkIdentifier: 0 });
+    const device = new OFAudioDevice();
     device.initialize();
     return device;
   };

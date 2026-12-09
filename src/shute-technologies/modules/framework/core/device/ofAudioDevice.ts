@@ -1,5 +1,4 @@
-import { OFFramework } from '../../ofFramework';
-import { IOFRenderArgs } from '../../interfaces/iofRenderArgs';
+import type { OFFrameArgs } from '../../common/ofFrameArgs';
 import { OFAudioDeviceOptimizationManager } from './optimization/audio/ofAudioDeviceOptimizationManager';
 import { OFAudioNodePooler } from './optimization/audio/ofAudioNodePooler';
 import { OFConsole } from '../../helpers/ofConsole';
@@ -45,7 +44,8 @@ export class OFAudioDevice {
     return this._audioDeviceOptimizationManager;
   }
 
-  constructor(private readonly _framework: OFFramework) {
+  /** `name` only labels the console messages. The host makes the device and calls `initialize()` and `update()` (octopus 2). */
+  constructor(readonly name = 'audio') {
     this._isAudioSupported = false;
     this._masterVolume = 0.1;
   }
@@ -69,10 +69,10 @@ export class OFAudioDevice {
 
       this._isAudioSupported = true;
 
-      OFConsole.log(this, OFTranslations.Framework.AudioDevice.initialize, this._framework.frameworkIdentifier.toString());
+      OFConsole.log(this, OFTranslations.Framework.AudioDevice.initialize, this.name);
     } catch (e) {
       this._isAudioSupported = false;
-      OFConsole.error(this, OFTranslations.Framework.AudioDevice.notSupported, this._framework.frameworkIdentifier.toString());
+      OFConsole.error(this, OFTranslations.Framework.AudioDevice.notSupported, this.name);
     }
   }
 
@@ -118,8 +118,8 @@ export class OFAudioDevice {
     }
   }
 
-  /** Ages idle pooled nodes out. OFFramework.update calls it every frame. */
-  update(args: IOFRenderArgs): void {
+  /** Ages idle pooled nodes out. The host calls it every frame with the frame's `dt`. */
+  update(args: OFFrameArgs): void {
     if (this._audioDeviceOptimizationManager) {
       this._audioDeviceOptimizationManager.update(args);
     }

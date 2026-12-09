@@ -1,19 +1,19 @@
 import type { OFDisposable } from '../framework/common/ofDisposable';
-import { OFBuffer, OFDeviceRenderTarget, OFTexture } from './ofDeviceResources';
+import { OFBuffer, OFRenderTarget, OFTexture } from './ofDeviceResources';
 import type {
   OFBufferKind, OFBufferUsage, OFDeviceCaps, OFDeviceCounters, OFDeviceOptions, OFDrawCall, OFDrawMode, OFPipelineState,
-  OFRawImage, OFTargetFormat, OFTextureParams
+  OFRawImage, OFScissorRect, OFTargetFormat, OFTextureParams
 } from './ofDeviceTypes';
 import { OFPipeline } from './ofPipeline';
 import { OFProgram, OFProgramError } from './ofProgram';
 import { createDeviceCounters, OFStateCacheV2 } from './ofStateCacheV2';
 import { attributeGLType, layoutId, offsetsOf } from './ofVertexLayout';
 
-interface OFTargetStackEntry { framebuffer: WebGLFramebuffer | null; viewport: number[]; }
+interface OFTargetStackEntry { target: OFRenderTarget | null; framebuffer: WebGLFramebuffer | null; viewport: number[]; }
 
 /**
- * The new device (octopus 1.8, Doc/63 "Octopus 2"): a thin, explicit layer over WebGL2 that sits beside the old
- * OFGraphicDevice and the framework, which it does not use. GLSL ES 1.00 shaders compile in its context (RD-42).
+ * The device (octopus 2, Doc/63 "Octopus 2"): a thin, explicit layer over WebGL2. GLSL ES 1.00 shaders compile in its
+ * context (RD-42).
  *
  * Every draw names what it needs, so nothing is left bound from the last one; the state the device skips setting when
  * unchanged is in the cache of RD-36. A host that calls GL on the same context itself calls `invalidateState()` after.
@@ -31,6 +31,7 @@ export class OFDevice {
   private readonly _lostListeners: Array<() => void> = [];
   private readonly _restoredListeners: Array<() => void> = [];
   private _quadIndexBuffer: OFBuffer | null = null;
+  private _currentTarget: OFRenderTarget | null = null;
   private _isLost = false;
   private _isDisposed = false;
 
@@ -51,6 +52,13 @@ export class OFDevice {
   /** Whether the context is lost: draws do nothing until `restored`. */
   get isLost(): boolean { return this._isLost; }
   get canvas(): HTMLCanvasElement { return this._canvas; }
+  /** The canvas's drawing buffer size, in pixels. */
+  get drawingBufferWidth(): number { return this._gl.drawingBufferWidth; }
+  get drawingBufferHeight(): number { return this._gl.drawingBufferHeight; }
+  /** The target draws go to: null is the canvas. */
+  get currentTarget(): OFRenderTarget | null { return this._currentTarget; }
+  /** How many targets `beginTarget()` opened and `endTarget()` has not closed. */
+  get targetDepth(): number { return this._targetStack.length; }
 
   private constructor(private readonly _canvas: HTMLCanvasElement, private readonly _gl: WebGL2RenderingContext,
     private readonly _options: OFDeviceOptions) {
@@ -97,8 +105,8 @@ export class OFDevice {
     return OFTexture.create(this._cache, source, params);
   }
 
-  createTarget(width: number, height: number, format: OFTargetFormat = 'rgba8'): OFDeviceRenderTarget {
-    return OFDeviceRenderTarget.create(this._cache, this.caps, width, height, format);
+  createTarget(width: number, height: number, format: OFTargetFormat = 'rgba8'): OFRenderTarget {
+    return OFRenderTarget.create(this._cache, this.caps, width, height, format);
   }
 
   /** The program, or an OFProgramError saying which stage failed, at which line, and why (RD-37). Never throws for a bad source. */
@@ -115,14 +123,16 @@ export class OFDevice {
    * Makes `target` (null: the canvas) the draw target, with a viewport of its whole size, and remembers what it
    * replaces; `endTarget()` restores it. Nests. Nothing else is invalidated.
    */
-  beginTarget(target: OFDeviceRenderTarget | null): void {
+  beginTarget(target: OFRenderTarget | null): void {
     const known = this._cache.viewport;
 
     this._targetStack.push({
+      target: this._currentTarget,
       framebuffer: this._cache.framebuffer === undefined ? null : this._cache.framebuffer,
       viewport: known ? known.slice() : [0, 0, this._gl.drawingBufferWidth, this._gl.drawingBufferHeight]
     });
 
+    this._currentTarget = target;
     this._cache.bindFramebuffer(target ? target.framebuffer : null);
     this._cache.setViewport(0, 0, target ? target.width : this._gl.drawingBufferWidth, target ? target.height : this._gl.drawingBufferHeight);
     this.counters.targetPasses++;
@@ -134,6 +144,7 @@ export class OFDevice {
 
     if (!previous) { return; }
 
+    this._currentTarget = previous.target;
     this._cache.bindFramebuffer(previous.framebuffer);
     this._cache.setViewport(previous.viewport[0], previous.viewport[1], previous.viewport[2], previous.viewport[3]);
   }
@@ -142,8 +153,15 @@ export class OFDevice {
     this._cache.setViewport(x, y, width, height);
   }
 
-  /** Clears the colour of the bound target to `color`, under the colour mask and scissor the last draw set. */
-  clear(color: [number, number, number, number]): void {
+  /**
+   * Clears the colour of the bound target to `color`, every channel, inside `scissor` (in pixels of the target) or, with
+   * none, all of it. The scissor and the colour mask stay set as the clear left them, in the cache, until the next draw.
+   */
+  clear(color: readonly [number, number, number, number] | ArrayLike<number>, scissor: OFScissorRect | null = null): void {
+    if (this._isLost) { return; }
+
+    this._cache.setColorMask([true, true, true, true]);
+    this._cache.setScissor(scissor);
     this._gl.clearColor(color[0], color[1], color[2], color[3]);
     this._gl.clear(this._gl.COLOR_BUFFER_BIT);
   }
@@ -172,9 +190,9 @@ export class OFDevice {
 
       for (const name of Object.keys(call.textures)) {
         const source = call.textures[name];
-        const texture = source instanceof OFTexture ? source : source.texture;
+        const texture = source === null ? null : (source instanceof OFTexture ? source : source.texture);
 
-        cache.bindTexture(unit, texture.handle);
+        cache.bindTexture(unit, texture ? texture.handle : null);
         program.setUniform(name, unit);
         unit++;
       }
@@ -202,6 +220,8 @@ export class OFDevice {
 
   /** Reads RGBA bytes of the bound target into `out` (at least `width * height * 4`). Rows run bottom-up. */
   readPixels(x: number, y: number, width: number, height: number, out: Uint8Array): void {
+    if (this._isLost) { return; }
+
     if (out.length < width * height * 4) {
       throw new RangeError(`OFDevice.readPixels: ${out.length} bytes is too few for ${width} x ${height} pixels.`);
     }

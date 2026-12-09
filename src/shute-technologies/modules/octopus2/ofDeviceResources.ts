@@ -1,6 +1,8 @@
 import type { OFStateCacheV2 } from './ofStateCacheV2';
 import type { OFProgram } from './ofProgram';
-import type { OFBufferKind, OFBufferUsage, OFDeviceCaps, OFRawImage, OFTargetFormat, OFTextureParams } from './ofDeviceTypes';
+import type {
+  OFBufferKind, OFBufferUsage, OFDeviceCaps, OFRawImage, OFTargetFormat, OFTextureMinFilter, OFTextureParams, OFTextureWrap
+} from './ofDeviceTypes';
 
 let nextBufferId = 1;
 
@@ -50,6 +52,18 @@ export class OFBuffer {
     this.allocate(Math.max(minBytes, this._byteLength * 2));
   }
 
+  /**
+   * Replaces the contents with `data`, reallocating the buffer at exactly its size (bufferData). The vertex arrays that
+   * name the buffer stay valid.
+   */
+  setData(data: ArrayBufferView): void {
+    const gl = this._cache.gl;
+
+    this.bind();
+    gl.bufferData(this.target(), data, this.usage === 'static' ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
+    this._byteLength = data.byteLength;
+  }
+
   /** Deletes the buffer and the vertex arrays that name it. Calling it again does nothing. */
   dispose(): void {
     if (!this._handle) { return; }
@@ -90,32 +104,51 @@ function sizeOf(source: TexImageSource): { width: number; height: number } {
 
 /**
  * A 2D texture (RD-38). Its parameters are the ones asked for, and the pixel-store state (flip, premultiply) is set for
- * the upload and put back by octopus: a caller never touches it. A texture binds on unit 0 while it is made, through the
- * state cache. Made by `OFDevice.createTexture`.
+ * the upload and put back by octopus: a caller never touches it. A texture binds on unit 0 while it is made or uploaded,
+ * through the state cache. Made by `OFDevice.createTexture`.
  */
 export class OFTexture {
   private _handle: WebGLTexture | null;
+  private _width: number;
+  private _height: number;
 
   get handle(): WebGLTexture | null { return this._handle; }
   get isDisposed(): boolean { return this._handle === null; }
+  get width(): number { return this._width; }
+  get height(): number { return this._height; }
 
-  constructor(private readonly _cache: OFStateCacheV2, handle: WebGLTexture | null, readonly width: number, readonly height: number) {
+  constructor(private readonly _cache: OFStateCacheV2, handle: WebGLTexture | null, width: number, height: number) {
     this._handle = handle;
+    this._width = width;
+    this._height = height;
   }
 
   static create(cache: OFStateCacheV2, source: TexImageSource | OFRawImage, params: OFTextureParams): OFTexture {
+    const texture = new OFTexture(cache, cache.gl.createTexture(), 0, 0);
+
+    texture.upload(source, params);
+
+    return texture;
+  }
+
+  /**
+   * Uploads `source` again, at its own size, with `params` (RD-38): a canvas redrawn (Text re-rasterises), or an image's
+   * parameters changed. The pixel-store state is set for the upload and put back.
+   */
+  upload(source: TexImageSource | OFRawImage, params: OFTextureParams = {}): void {
+    if (!this._handle) { return; }
+
+    const cache = this._cache;
     const gl = cache.gl;
     // ImageData has `data` too, and its bytes are the RGBA8 an OFRawImage holds.
     const isRaw = (source as OFRawImage).data !== undefined;
     const size = isRaw ? { width: (source as OFRawImage).width, height: (source as OFRawImage).height } : sizeOf(source as TexImageSource);
-    const handle = gl.createTexture();
-    const texture = new OFTexture(cache, handle, size.width, size.height);
     const flipY = !!params.flipY;
     const premultiply = !!params.premultiply;
     const previousFlip = !!gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
     const previousPremultiply = !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
 
-    cache.bindTexture(0, handle);
+    cache.bindTexture(0, this._handle);
 
     if (previousFlip !== flipY) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipY); }
     if (previousPremultiply !== premultiply) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply); }
@@ -130,25 +163,55 @@ export class OFTexture {
     if (previousFlip !== flipY) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, previousFlip); }
     if (previousPremultiply !== premultiply) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, previousPremultiply); }
 
-    OFTexture.applyParams(gl, params);
+    this._width = size.width;
+    this._height = size.height;
 
-    if (params.mipmaps) { gl.generateMipmap(gl.TEXTURE_2D); }
-
-    return texture;
+    if (OFTexture.applyParams(gl, params)) { gl.generateMipmap(gl.TEXTURE_2D); }
   }
 
-  /** The filter and wrap parameters of the texture bound to TEXTURE_2D. */
-  static applyParams(gl: WebGL2RenderingContext, params: OFTextureParams): void {
-    const nearest = params.filter === 'nearest';
-    const wrap = params.wrap === 'repeat' ? gl.REPEAT : (params.wrap === 'mirror' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE);
-    const minFilter = params.mipmaps
-      ? (nearest ? gl.NEAREST_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR)
-      : (nearest ? gl.NEAREST : gl.LINEAR);
+  /** Sets the filter and wrap parameters again, without uploading; generates mipmaps when the new ones minify through them. */
+  setParams(params: OFTextureParams): void {
+    if (!this._handle) { return; }
 
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    this._cache.bindTexture(0, this._handle);
+
+    if (OFTexture.applyParams(this._cache.gl, params)) { this._cache.gl.generateMipmap(this._cache.gl.TEXTURE_2D); }
+  }
+
+  /**
+   * Sets the filter and wrap parameters of the texture bound to TEXTURE_2D, and says whether they minify through
+   * mipmaps (the caller then generates them).
+   */
+  // tslint:disable-next-line: cyclomatic-complexity
+  static applyParams(gl: WebGL2RenderingContext, params: OFTextureParams): boolean {
+    const wrapOf = (wrap: OFTextureWrap | undefined) => wrap === 'repeat' ? gl.REPEAT : (wrap === 'mirror' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE);
+    const filter = params.filter || 'linear';
+    const minFilter: OFTextureMinFilter = params.minFilter
+      || (params.mipmaps ? (filter === 'nearest' ? 'nearest-mipmap-nearest' : 'linear-mipmap-linear') : filter);
+    const magFilter = params.magFilter || filter;
+    let min: number;
+
+    switch (minFilter) {
+      case 'nearest': min = gl.NEAREST; break;
+      case 'nearest-mipmap-nearest': min = gl.NEAREST_MIPMAP_NEAREST; break;
+      case 'linear-mipmap-nearest': min = gl.LINEAR_MIPMAP_NEAREST; break;
+      case 'nearest-mipmap-linear': min = gl.NEAREST_MIPMAP_LINEAR; break;
+      case 'linear-mipmap-linear': min = gl.LINEAR_MIPMAP_LINEAR; break;
+      default: min = gl.LINEAR; break;
+    }
+
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, magFilter === 'nearest' ? gl.NEAREST : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapOf(params.wrapS || params.wrap));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapOf(params.wrapT || params.wrap));
+
+    return minFilter.indexOf('mipmap') >= 0;
+  }
+
+  /** @internal A render target's texture takes its new size. */
+  resized(width: number, height: number): void {
+    this._width = width;
+    this._height = height;
   }
 
   /** Deletes the texture. Calling it again does nothing. */
@@ -165,34 +228,40 @@ export class OFTexture {
  * A framebuffer with one colour texture, to draw into with `OFDevice.beginTarget` and then sample (RD-36). The texture
  * is linear and clamped with no mipmaps. Rows run bottom-up, as in any framebuffer. Made by `OFDevice.createTarget`.
  */
-export class OFDeviceRenderTarget {
+export class OFRenderTarget {
   private _framebuffer: WebGLFramebuffer | null;
 
   get framebuffer(): WebGLFramebuffer | null { return this._framebuffer; }
   get isDisposed(): boolean { return this._framebuffer === null; }
 
+  private _width: number;
+  private _height: number;
+
+  get width(): number { return this._width; }
+  get height(): number { return this._height; }
+
   private constructor(private readonly _cache: OFStateCacheV2, framebuffer: WebGLFramebuffer | null, readonly texture: OFTexture,
-    readonly width: number, readonly height: number, readonly format: OFTargetFormat) {
+    width: number, height: number, readonly format: OFTargetFormat) {
     this._framebuffer = framebuffer;
+    this._width = width;
+    this._height = height;
   }
 
   /**
-   * 'half-float' where the context can render to it, else 'rgba8': `format` says which. Throws when the framebuffer is
-   * not complete. Leaves the framebuffer binding as it was.
+   * 'half-float' where the context can render to it, else 'rgba8': `format` says which. Sizes are floored, and at least
+   * 1. Throws when the framebuffer is not complete. Leaves the framebuffer binding as it was.
    */
-  static create(cache: OFStateCacheV2, caps: OFDeviceCaps, width: number, height: number, format: OFTargetFormat): OFDeviceRenderTarget {
+  static create(cache: OFStateCacheV2, caps: OFDeviceCaps, width: number, height: number, format: OFTargetFormat): OFRenderTarget {
     const gl = cache.gl;
     const actual: OFTargetFormat = format === 'half-float' && caps.halfFloatTargets ? 'half-float' : 'rgba8';
     const previous = cache.framebuffer;
     const handle = gl.createTexture();
     const framebuffer = gl.createFramebuffer();
+    const w = OFRenderTarget.sizeOf(width);
+    const h = OFRenderTarget.sizeOf(height);
 
     cache.bindTexture(0, handle);
-    if (actual === 'half-float') {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
-    } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    }
+    OFRenderTarget.allocate(gl, actual, w, h);
     OFTexture.applyParams(gl, {});
 
     cache.bindFramebuffer(framebuffer);
@@ -210,7 +279,31 @@ export class OFDeviceRenderTarget {
       throw new Error(`OFDevice.createTarget: the framebuffer is not complete (${String(status)}).`);
     }
 
-    return new OFDeviceRenderTarget(cache, framebuffer, new OFTexture(cache, handle, width, height), width, height, actual);
+    return new OFRenderTarget(cache, framebuffer, new OFTexture(cache, handle, w, h), w, h, actual);
+  }
+
+  private static sizeOf(size: number): number { return Math.max(1, Math.floor(size)); }
+
+  private static allocate(gl: WebGL2RenderingContext, format: OFTargetFormat, width: number, height: number): void {
+    if (format === 'half-float') {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+  }
+
+  /** Reallocates the texture at a new size (floored, at least 1); the same size does nothing. The contents are lost. */
+  resize(width: number, height: number): void {
+    const w = OFRenderTarget.sizeOf(width);
+    const h = OFRenderTarget.sizeOf(height);
+
+    if (!this._framebuffer || (w === this._width && h === this._height)) { return; }
+
+    this._cache.bindTexture(0, this.texture.handle);
+    OFRenderTarget.allocate(this._cache.gl, this.format, w, h);
+    this._width = w;
+    this._height = h;
+    this.texture.resized(w, h);
   }
 
   /** Deletes the framebuffer and its texture. Calling it again does nothing. */

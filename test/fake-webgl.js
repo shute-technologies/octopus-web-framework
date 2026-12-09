@@ -80,59 +80,7 @@ function createFakeGL(attribLocations = {}, extend = null) {
 module.exports = { createFakeGL };
 
 /**
- * A real OFGraphicDevice over `gl`. Its constructor needs a running framework, so the state the
- * render path reads is set directly. `deviceCamera` is what its render camera returns (as a fresh
- * copy, like OFRenderCamera).
- */
-function makeGraphicDevice(lib, gl, deviceCamera) {
-  const { mat4 } = require('gl-matrix');
-  const cameraMatrix = deviceCamera || mat4.create();
-
-  return Object.assign(Object.create(lib.OFGraphicDevice.prototype), {
-    _graphicContext: gl,
-    _renderCamera: { get transformedMatrix() { return mat4.clone(cameraMatrix); } },
-    _enabledVertexAttributes: new Set(),
-    // Field initializers do not run on a device made with Object.create.
-    elapsedSeconds: 0,
-    currentViewport: { x: 0, y: 0, width: 0, height: 0 },
-    sharedUniforms: new Map(),
-    _currentFramebuffer: null,
-    _renderTargetStack: []
-  });
-}
-
-module.exports.makeGraphicDevice = makeGraphicDevice;
-
-/**
- * A real OFShaderAbstract on top of the fake GL. `uniforms` is a list of [inputName, OFEnumShaderDataTypes, inputGLSLType?].
- * `deviceCamera` is what the device's render camera returns (as a fresh copy, like OFRenderCamera).
- * `options.attributes`: [inputName, OFEnumShaderDataTypes] pairs (default: one Vector3 aVertexPosition).
- * `options.graphicDevice`: a device shared with other shaders; its gl is used.
- */
-function makeAbstractShader(lib, uniforms, deviceCamera, options = {}) {
-  const { OFShaderAbstract, OFEnumShaderDataTypes } = lib;
-  const graphicDevice = options.graphicDevice || makeGraphicDevice(lib, createFakeGL(), deviceCamera);
-  const gl = graphicDevice.graphicContext;
-  const attributes = options.attributes || [['aVertexPosition', OFEnumShaderDataTypes.Vector3]];
-  const shaderFactory = {
-    graphicDevice,
-    instanceShader: () => ({ program: 'p' }),
-    buildProgram: () => ({ shaderProgram: { program: 'p' }, hasErrors: false, errorMessage: null, failedStage: null })
-  };
-  const shaderCodeInfo = {
-    attributeCount: attributes.length,
-    attributes: attributes.map(([inputName, inputVariableType]) => ({ inputName, inputVariableType })),
-    uniformCount: uniforms.length,
-    uniforms: uniforms.map(([inputName, inputVariableType, inputGLSLType]) => ({ inputName, inputVariableType, inputGLSLType }))
-  };
-
-  return { shader: new OFShaderAbstract(shaderFactory, {}, shaderCodeInfo), gl, graphicDevice };
-}
-
-module.exports.makeAbstractShader = makeAbstractShader;
-
-/**
- * A WebGL2 stand-in for octopus 1.8's OFDevice tests: createFakeGL plus the state getParameter reports (program, vertex
+ * A WebGL2 stand-in for octopus 2's OFDevice tests: createFakeGL plus the state getParameter reports (program, vertex
  * array, array buffer, framebuffer, viewport, blend factors, colour mask, scissor box, active unit, texture, pixel
  * store), vertex arrays, program reflection (`gl.reflection = { attributes: [{ name, type, size }], uniforms: [...] }`),
  * and logs a test sets (`gl.shaderInfoLog = (shader) => ...`, `gl.programInfoLog`). A buffer's size is `bufferData`'s

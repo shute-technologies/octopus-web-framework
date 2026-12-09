@@ -1,7 +1,7 @@
 import { OFAudioDeviceOptimizationManager } from "./ofAudioDeviceOptimizationManager";
 import { OFAudioNodeObject } from "./ofAudioNodeObject";
 import { OFEnumAudioNodeType } from "./ofEnumAudioNodeType";
-import { IOFRenderArgs } from "../../../../interfaces/iofRenderArgs";
+import type { OFFrameArgs } from "../../../../common/ofFrameArgs";
 
 export class OFAudioNodePooler {
 
@@ -67,7 +67,7 @@ export class OFAudioNodePooler {
     return resultObject;
   }
 
-  update (args: IOFRenderArgs) {
+  update (args: OFFrameArgs) {
     let count = this._audioNodeRepository.length;
 
     for (let i = 0; i < count; i++) {

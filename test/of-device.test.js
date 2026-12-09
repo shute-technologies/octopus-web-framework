@@ -1,8 +1,8 @@
-// octopus 1.8's new OFDevice (Doc/63 RD-36 to RD-39, RD-42, RD-44), beside the old OFGraphicDevice. It runs against the
+// octopus 2's OFDevice (Doc/63 RD-36 to RD-39, RD-42, RD-44), the package's GPU layer. It runs against the
 // fake WebGL2 context of test/fake-webgl.js, which records every call and reports the state a draw leaves.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const lib = { ...require('../lib/index.js'), ...require('../lib/octopus2.js') };
+const lib = require('../lib/index.js');
 const { createFakeGL2, createFakeCanvas } = require('./fake-webgl');
 
 const { OFDevice, OFProgram, OFProgramError, OFTexture, OFEnumBlendMode } = lib;
@@ -667,4 +667,129 @@ test('disposing the device stops listening to the canvas', () => {
 
   assert.equal(s.canvas.listeners.webglcontextlost, undefined);
   assert.equal(s.canvas.listeners.webglcontextrestored, undefined);
+});
+
+// ---- octopus 2.0: what the engine's transliteration needs (RD-34, RD-36, RD-38, RD-29)
+
+test('explicit min and mag filters and per-axis wraps win over the short form', () => {
+  const s = setup();
+  s.gl.calls.length = 0;
+
+  s.device.createTexture({ width: 2, height: 2, data: null },
+    { filter: 'nearest', wrap: 'repeat', minFilter: 'linear-mipmap-nearest', magFilter: 'linear', wrapS: 'clamp' });
+
+  assert.deepEqual(names(s.gl, 'texParameteri'), [
+    ['TEXTURE_2D', 'TEXTURE_MIN_FILTER', 'LINEAR_MIPMAP_NEAREST'], ['TEXTURE_2D', 'TEXTURE_MAG_FILTER', 'LINEAR'],
+    ['TEXTURE_2D', 'TEXTURE_WRAP_S', 'CLAMP_TO_EDGE'], ['TEXTURE_2D', 'TEXTURE_WRAP_T', 'REPEAT']
+  ]);
+  assert.equal(s.gl.callsTo('generateMipmap').length, 1, 'a mipmap min filter generates them');
+});
+
+test('upload() re-uploads a source at its new size on the same texture, and setParams() changes only the parameters', () => {
+  const s = setup();
+  const canvas = { width: 8, height: 4 };
+  const texture = s.device.createTexture(canvas);
+  const handle = texture.handle;
+  s.gl.calls.length = 0;
+
+  canvas.width = 16;
+  texture.upload(canvas, { filter: 'nearest' });
+
+  assert.equal(texture.handle, handle);
+  assert.deepEqual([texture.width, texture.height], [16, 4]);
+  assert.equal(s.gl.callsTo('texImage2D').length, 1);
+  assert.equal(s.gl.callsTo('createTexture').length, 0);
+
+  s.gl.calls.length = 0;
+  texture.setParams({ wrap: 'repeat' });
+
+  assert.equal(s.gl.callsTo('texImage2D').length, 0);
+  assert.deepEqual(names(s.gl, 'texParameteri').map((a) => a[2]), ['LINEAR', 'LINEAR', 'REPEAT', 'REPEAT']);
+});
+
+test('setData() reallocates a buffer at the data\'s size and keeps its vertex arrays', () => {
+  const s = setup();
+  s.device.draw(call(s));
+  s.gl.calls.length = 0;
+
+  s.vertexBuffer.setData(new Float32Array(100));
+
+  assert.equal(s.vertexBuffer.byteLength, 400);
+  assert.equal(s.gl.callsTo('bufferData').length, 1);
+  assert.equal(s.gl.callsTo('deleteVertexArray').length, 0);
+});
+
+test('a render target resizes its texture, floored and at least 1, and the same size does nothing', () => {
+  const s = setup();
+  const target = s.device.createTarget(10.7, 0.2);
+
+  assert.deepEqual([target.width, target.height], [10, 1]);
+  s.gl.calls.length = 0;
+
+  target.resize(10, 1);
+  assert.equal(s.gl.callsTo('texImage2D').length, 0);
+
+  target.resize(32, 16);
+  assert.deepEqual([target.width, target.height, target.texture.width, target.texture.height], [32, 16, 32, 16]);
+  assert.equal(s.gl.callsTo('texImage2D').length, 1);
+});
+
+test('clear() writes every channel, inside the scissor given or with none', () => {
+  const s = setup();
+  s.gl.calls.length = 0;
+
+  s.device.clear([0, 0, 0, 1], { x: 1, y: 2, width: 3, height: 4 });
+
+  assert.deepEqual(names(s.gl, 'colorMask'), [[true, true, true, true]]);
+  assert.deepEqual(names(s.gl, 'scissor'), [[1, 2, 3, 4]]);
+  assert.deepEqual(names(s.gl, 'clear').length, 1);
+  s.gl.calls.length = 0;
+
+  s.device.clear([0, 0, 0, 1]);
+
+  assert.deepEqual(names(s.gl, 'disable'), [['SCISSOR_TEST']]);
+});
+
+test('a null texture binds nothing on its unit and still points the sampler at it', () => {
+  const s = setup();
+  s.gl.calls.length = 0;
+
+  s.device.draw(call(s, { textures: { uTexture: null } }));
+
+  assert.deepEqual(names(s.gl, 'uniform1i'), [['loc:uTexture', 0]]);
+});
+
+test('the counters count texture binds and live programs', () => {
+  const s = setup();
+  const texture = s.device.createTexture({ width: 1, height: 1, data: null });
+  s.device.counters.reset();
+
+  s.device.draw(call(s, { textures: { uMask: texture } }));
+
+  assert.equal(s.device.counters.textureBinds, 0, 'the texture is already on unit 0 from its upload');
+  assert.equal(s.device.counters.programs, 1);
+  s.program.dispose();
+  assert.equal(s.device.counters.programs, 0);
+});
+
+test('a uniform value with fewer components than its type is not sent', () => {
+  const s = setup();
+  s.gl.calls.length = 0;
+
+  s.device.draw(call(s, { uniforms: { uMVP: 1, uLights: [1, 2] } }));
+
+  assert.equal(s.gl.callsTo('uniformMatrix4fv').length, 0);
+  assert.equal(s.gl.callsTo('uniform4fv').length, 0);
+});
+
+test('currentTarget and targetDepth follow beginTarget and endTarget', () => {
+  const s = setup();
+  const target = s.device.createTarget(4, 4);
+
+  s.device.beginTarget(target);
+  assert.equal(s.device.currentTarget, target);
+  assert.equal(s.device.targetDepth, 1);
+  s.device.endTarget();
+  assert.equal(s.device.currentTarget, null);
+  assert.equal(s.device.targetDepth, 0);
 });

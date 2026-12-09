@@ -6,9 +6,11 @@ export function createDeviceCounters(): OFDeviceCounters {
   return {
     draws: 0,
     binds: 0,
+    textureBinds: 0,
     stateChanges: 0,
     targetPasses: 0,
-    reset(): void { this.draws = 0; this.binds = 0; this.stateChanges = 0; this.targetPasses = 0; }
+    programs: 0,
+    reset(): void { this.draws = 0; this.binds = 0; this.textureBinds = 0; this.stateChanges = 0; this.targetPasses = 0; }
   };
 }
 
@@ -128,6 +130,7 @@ export class OFStateCacheV2 {
     this._units[unit] = texture;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     this.counters.binds++;
+    this.counters.textureBinds++;
   }
 
   bindFramebuffer(framebuffer: WebGLFramebuffer | null): void {
@@ -169,16 +172,13 @@ export class OFStateCacheV2 {
       }
     }
 
-    const mask = pipeline.colorMask;
-    const knownMask = this._colorMask;
+    this.setColorMask(pipeline.colorMask);
+    this.setScissor(pipeline.scissor);
+  }
 
-    if (!knownMask || knownMask[0] !== mask[0] || knownMask[1] !== mask[1] || knownMask[2] !== mask[2] || knownMask[3] !== mask[3]) {
-      this._colorMask = [mask[0], mask[1], mask[2], mask[3]];
-      gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
-      this.counters.stateChanges++;
-    }
-
-    const scissor = pipeline.scissor;
+  /** Sets the scissor test and box (null: off), as a pipeline would; for a clear. */
+  setScissor(scissor: { x: number; y: number; width: number; height: number } | null): void {
+    const gl = this.gl;
 
     if (this._scissorEnabled !== !!scissor) {
       this._scissorEnabled = !!scissor;
@@ -194,6 +194,17 @@ export class OFStateCacheV2 {
         gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
         this.counters.stateChanges++;
       }
+    }
+  }
+
+  /** Sets the colour mask, as a pipeline would; for a clear. */
+  setColorMask(mask: readonly boolean[]): void {
+    const known = this._colorMask;
+
+    if (!known || known[0] !== mask[0] || known[1] !== mask[1] || known[2] !== mask[2] || known[3] !== mask[3]) {
+      this._colorMask = [mask[0], mask[1], mask[2], mask[3]];
+      this.gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
+      this.counters.stateChanges++;
     }
   }
 

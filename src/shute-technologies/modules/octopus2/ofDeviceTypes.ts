@@ -1,11 +1,11 @@
 import { OFEnumBlendMode } from '../framework/core/render/shader/ofEnumBlendMode';
-import type { OFBuffer, OFTexture, OFDeviceRenderTarget } from './ofDeviceResources';
+import type { OFBuffer, OFTexture, OFRenderTarget } from './ofDeviceResources';
 import type { OFProgram } from './ofProgram';
 import type { OFPipeline } from './ofPipeline';
 
 /*
- * The types of the new device API (octopus 1.8, Doc/63 "Octopus 2"). It sits beside the old OFGraphicDevice and
- * the framework; nothing here changes what they do.
+ * The types of the device API (octopus 2, Doc/63 "Octopus 2"): the package's GPU layer since 2.0, when the old
+ * OFGraphicDevice and the framework were removed.
  */
 
 /** What `OFDevice.create` takes. */
@@ -33,16 +33,20 @@ export interface OFDeviceCaps {
   readonly halfFloatTargets: boolean;
 }
 
-/** Work the device did, for the stats panel and for tests. `reset()` zeroes the four counts. */
+/** Work the device did, for the stats panel and for tests (RD-34). `reset()` zeroes the counts of work, not `programs`. */
 export interface OFDeviceCounters {
   /** drawElements and drawArrays calls. */
   draws: number;
   /** Buffer, vertex array, texture and framebuffer binds actually issued: a bind the cache skipped is not counted. */
   binds: number;
+  /** The texture binds among `binds`. */
+  textureBinds: number;
   /** Program, pipeline, viewport and active-texture-unit changes actually issued. */
   stateChanges: number;
   /** beginTarget() calls. */
   targetPasses: number;
+  /** Programs alive now: made and not disposed. Not zeroed by `reset()`. */
+  programs: number;
   reset(): void;
 }
 
@@ -57,17 +61,30 @@ export interface OFRawImage {
   data: ArrayBufferView | null;
 }
 
+export type OFTextureFilter = 'nearest' | 'linear';
+export type OFTextureMinFilter = OFTextureFilter
+  | 'nearest-mipmap-nearest' | 'linear-mipmap-nearest' | 'nearest-mipmap-linear' | 'linear-mipmap-linear';
+export type OFTextureWrap = 'clamp' | 'repeat' | 'mirror';
+
 /**
  * How a texture is made (RD-38). Every field is optional.
  * `premultiply` and `flipY` default to false, so an image's pixels reach the shader as the file holds them.
+ *
+ * `filter`, `wrap` and `mipmaps` are the short form; `minFilter`, `magFilter`, `wrapS` and `wrapT` name one parameter
+ * each and win over it. A mipmap `minFilter` generates mipmaps whatever `mipmaps` says. Octopus does not change what is
+ * asked for: a non-power-of-two texture may repeat and mipmap on WebGL2, and a host that wants WebGL 1's rules applies them.
  */
 export interface OFTextureParams {
   /** Magnification and minification. Default 'linear'. */
-  filter?: 'nearest' | 'linear';
+  filter?: OFTextureFilter;
   /** Default 'clamp'. */
-  wrap?: 'clamp' | 'repeat' | 'mirror';
-  /** Generate mipmaps, and minify through them. Default false. */
+  wrap?: OFTextureWrap;
+  /** Generate mipmaps, and minify through them (nearest-mipmap-nearest or linear-mipmap-linear). Default false. */
   mipmaps?: boolean;
+  minFilter?: OFTextureMinFilter;
+  magFilter?: OFTextureFilter;
+  wrapS?: OFTextureWrap;
+  wrapT?: OFTextureWrap;
   premultiply?: boolean;
   flipY?: boolean;
 }
@@ -127,8 +144,8 @@ export interface OFDrawCall {
   /** 'uint16' unless the index buffer holds 32-bit indices. */
   indexType?: 'uint16' | 'uint32';
   layout: OFVertexLayout;
-  /** Samplers by uniform name, each on its own unit, in this object's order. */
-  textures?: { [samplerName: string]: OFTexture | OFDeviceRenderTarget };
+  /** Samplers by uniform name, each on its own unit, in this object's order. Null binds no texture on that unit. */
+  textures?: { [samplerName: string]: OFTexture | OFRenderTarget | null };
   /** Uniforms by name. A name the program does not declare is ignored; a value equal to the last one sent is not sent. */
   uniforms?: { [name: string]: OFUniformValue };
   /** Default 'triangles'. */

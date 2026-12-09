@@ -92,6 +92,8 @@ export class OFProgram {
       return OFProgram.errorOf('link', log);
     }
 
+    cache.counters.programs++;
+
     return new OFProgram(cache, handle, OFProgram.reflectAttributes(gl, handle), OFProgram.reflectUniforms(gl, handle));
   }
 
@@ -128,6 +130,7 @@ export class OFProgram {
     this.vertexArrays.clear();
     this._cache.forgetProgram(this._handle);
     this._cache.gl.deleteProgram(this._handle);
+    this._cache.counters.programs--;
     this._handle = null;
   }
 
@@ -151,11 +154,30 @@ export class OFProgram {
     return true;
   }
 
+  /** Components one value of a uniform type takes; 1 for scalars and samplers. */
+  private static componentsOf(gl: WebGL2RenderingContext, type: number): number {
+    switch (type) {
+      case gl.FLOAT_VEC2: case gl.INT_VEC2: case gl.BOOL_VEC2: return 2;
+      case gl.FLOAT_VEC3: case gl.INT_VEC3: case gl.BOOL_VEC3: return 3;
+      case gl.FLOAT_VEC4: case gl.INT_VEC4: case gl.BOOL_VEC4: case gl.FLOAT_MAT2: return 4;
+      case gl.FLOAT_MAT3: return 9;
+      case gl.FLOAT_MAT4: return 16;
+      default: return 1;
+    }
+  }
+
+  /**
+   * Sends a value of every uniform type (RD-29): float, int and bool scalars and vectors, matrices and samplers. A value
+   * with fewer components than the type takes is not sent (GL would refuse it with INVALID_OPERATION and keep the old one).
+   */
   // tslint:disable-next-line: cyclomatic-complexity
   private static upload(gl: WebGL2RenderingContext, uniform: OFProgramUniform, value: number | ArrayLike<number>): void {
     const location = uniform.location;
+    const components = OFProgram.componentsOf(gl, uniform.type);
     const array = typeof value === 'number' ? null : value;
     const scalar = typeof value === 'number' ? value : 0;
+
+    if (array ? array.length < components : components > 1) { return; }
 
     switch (uniform.type) {
       case gl.FLOAT: if (array) { gl.uniform1fv(location, array as Float32Array); } else { gl.uniform1f(location, scalar); } break;

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { OFConsole, OFFrameworkFactory, OFVector2, OFVector3 } = require('../lib/index.js');
+const { OFConsole, OFVector2, OFVector3 } = require('../lib/index.js');
 const { captureConsole } = require('./helpers');
 
 class SomeEngineClass {}
@@ -17,12 +17,6 @@ test('a class passed from static code prints its own name, not "Function"', () =
 
 test('a missing message does not throw', () => {
   assert.doesNotThrow(() => captureConsole(() => OFConsole.info(new SomeEngineClass())));
-});
-
-test('engine diagnostics are no longer "String-> 0": static call site', () => {
-  const lines = captureConsole(() => OFFrameworkFactory.setCurrentFramework(-5));
-  assert.equal(lines.length, 1);
-  assert.equal(lines[0].text, 'OFFrameworkFactory-> FrameworkFactory::setCurrentFramework index: -5 out of bounds.');
 });
 
 test('engine diagnostics are no longer "String-> 0": instance call sites', () => {

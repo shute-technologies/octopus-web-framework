@@ -17,10 +17,6 @@
     ],
     "moduleResolution": "node",
     "baseUrl": "./src",
-    "paths": {
-      "@framework": ["shute-technologies/modules/framework/index.ts"],
-      "@common": ["shute-technologies/modules/common/index.ts"]
-    },
   },
   "include": [
     "./src/shute-technologies/modules",
@@ -29,7 +25,6 @@
   ],
   "exclude": [
     "node_modules",
-    ".vscode",
-    "./src/shute-technologies/modules/framework/index.ts"
+    ".vscode"
   ]
 }
