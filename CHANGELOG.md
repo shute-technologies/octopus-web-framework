@@ -36,6 +36,8 @@ package's GPU layer, exported from the package root, and the old API is removed 
 - `OFDevice.clear(color, scissor?)`, `currentTarget`, `targetDepth`, `drawingBufferWidth` and `drawingBufferHeight`; a
   draw's texture may be `null`.
 - `counters.textureBinds` and `counters.programs`.
+- `OFDevice.checkProgram(vertex, fragment)`: every error a build would report, both stages' at once, keeping nothing.
+- `OFDeviceOptions.desynchronized`; draw modes `'triangle-fan'` and `'line-loop'`.
 - A uniform value with fewer components than its type is no longer sent (GL refuses it).
 
 ### Kept
