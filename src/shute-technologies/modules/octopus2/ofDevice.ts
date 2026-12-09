@@ -160,13 +160,15 @@ export class OFDevice {
   }
 
   /**
-   * Clears the colour of the bound target to `color`, every channel, inside `scissor` (in pixels of the target) or, with
-   * none, all of it. The scissor and the colour mask stay set as the clear left them, in the cache, until the next draw.
+   * Clears the colour of the bound target to `color`, inside `scissor` (in pixels of the target) or, with none, all of it.
+   * Only the channels the colour mask allows are written: the mask the last draw set, or `colorMask` when given, which is
+   * set first. The scissor and the mask stay set as the clear left them, in the cache, until the next draw.
    */
-  clear(color: readonly [number, number, number, number] | ArrayLike<number>, scissor: OFScissorRect | null = null): void {
+  clear(color: readonly [number, number, number, number] | ArrayLike<number>, scissor: OFScissorRect | null = null,
+    colorMask?: readonly [boolean, boolean, boolean, boolean]): void {
     if (this._isLost) { return; }
 
-    this._cache.setColorMask([true, true, true, true]);
+    if (colorMask) { this._cache.setColorMask(colorMask); }
     this._cache.setScissor(scissor);
     this._gl.clearColor(color[0], color[1], color[2], color[3]);
     this._gl.clear(this._gl.COLOR_BUFFER_BIT);

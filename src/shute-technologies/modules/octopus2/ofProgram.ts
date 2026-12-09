@@ -137,6 +137,9 @@ export class OFProgram {
 
     if (known && OFProgram.sameValue(known, numbers)) { return; }
 
+    // A value GL would refuse is not recorded as sent: the program still holds the one before it.
+    if (!OFProgram.upload(this._cache.gl, uniform, numbers)) { return; }
+
     const stored = known || [];
 
     if (typeof numbers === 'number') { stored.length = 1; stored[0] = numbers; } else {
@@ -145,7 +148,6 @@ export class OFProgram {
     }
 
     this.sent.set(name, stored);
-    OFProgram.upload(this._cache.gl, uniform, numbers);
   }
 
   /** Deletes the program and the vertex arrays made for it. Calling it again does nothing. */
@@ -197,16 +199,17 @@ export class OFProgram {
 
   /**
    * Sends a value of every uniform type (RD-29): float, int and bool scalars and vectors, matrices and samplers. A value
-   * with fewer components than the type takes is not sent (GL would refuse it with INVALID_OPERATION and keep the old one).
+   * with fewer components than the type takes is not sent (GL would refuse it with INVALID_OPERATION and keep the old one):
+   * false then, true when sent.
    */
   // tslint:disable-next-line: cyclomatic-complexity
-  private static upload(gl: WebGL2RenderingContext, uniform: OFProgramUniform, value: number | ArrayLike<number>): void {
+  private static upload(gl: WebGL2RenderingContext, uniform: OFProgramUniform, value: number | ArrayLike<number>): boolean {
     const location = uniform.location;
     const components = OFProgram.componentsOf(gl, uniform.type);
     const array = typeof value === 'number' ? null : value;
     const scalar = typeof value === 'number' ? value : 0;
 
-    if (array ? array.length < components : components > 1) { return; }
+    if (array ? array.length < components : components > 1) { return false; }
 
     switch (uniform.type) {
       case gl.FLOAT: if (array) { gl.uniform1fv(location, array as Float32Array); } else { gl.uniform1f(location, scalar); } break;
@@ -221,6 +224,8 @@ export class OFProgram {
       case gl.INT_VEC4: case gl.BOOL_VEC4: gl.uniform4iv(location, array as Int32Array); break;
       default: if (array) { gl.uniform1iv(location, array as Int32Array); } else { gl.uniform1i(location, scalar); } break;
     }
+
+    return true;
   }
 
   private static compileStage(gl: WebGL2RenderingContext, source: string, type: number,

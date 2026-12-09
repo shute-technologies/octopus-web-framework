@@ -735,13 +735,14 @@ test('a render target resizes its texture, floored and at least 1, and the same 
   assert.equal(s.gl.callsTo('texImage2D').length, 1);
 });
 
-test('clear() writes every channel, inside the scissor given or with none', () => {
+test('clear() honours the colour mask the last draw set, and the scissor given or none', () => {
   const s = setup();
+  s.device.draw(call(s, { pipeline: s.device.pipeline({ colorMask: [false, false, false, true] }) }));
   s.gl.calls.length = 0;
 
   s.device.clear([0, 0, 0, 1], { x: 1, y: 2, width: 3, height: 4 });
 
-  assert.deepEqual(names(s.gl, 'colorMask'), [[true, true, true, true]]);
+  assert.deepEqual(names(s.gl, 'colorMask'), [], 'the mask the draw set stays: only alpha is cleared');
   assert.deepEqual(names(s.gl, 'scissor'), [[1, 2, 3, 4]]);
   assert.deepEqual(names(s.gl, 'clear').length, 1);
   s.gl.calls.length = 0;
@@ -749,6 +750,16 @@ test('clear() writes every channel, inside the scissor given or with none', () =
   s.device.clear([0, 0, 0, 1]);
 
   assert.deepEqual(names(s.gl, 'disable'), [['SCISSOR_TEST']]);
+});
+
+test('clear() with a colour mask sets it through the cache first, so the next draw knows it', () => {
+  const s = setup();
+  s.device.clear([0, 0, 0, 1], null, [true, false, true, false]);
+  assert.deepEqual(names(s.gl, 'colorMask'), [[true, false, true, false]]);
+  s.gl.calls.length = 0;
+
+  s.device.draw(call(s, { pipeline: s.device.pipeline({ colorMask: [true, false, true, false] }) }));
+  assert.deepEqual(names(s.gl, 'colorMask'), [], 'the cache already holds that mask');
 });
 
 test('a null texture binds nothing on its unit and still points the sampler at it', () => {
@@ -814,4 +825,39 @@ test('checkProgram is empty for a program that builds, and deletes what it built
   assert.deepEqual(s.device.checkProgram('v', 'f'), []);
   assert.equal(s.device.counters.programs, programsBefore);
   assert.equal(s.gl.callsTo('deleteProgram').length, 1);
+});
+
+test('setUniform records a value as sent only when it was uploaded', () => {
+  const s = setup();
+  s.gl.calls.length = 0;
+
+  s.device.draw(call(s, { uniforms: { uLights: [1, 2] } }));
+  assert.equal(s.program.sent.has('uLights'), false);
+
+  s.device.draw(call(s, { uniforms: { uLights: [1, 2, 3, 4] } }));
+  assert.deepEqual(s.program.sent.get('uLights'), [1, 2, 3, 4]);
+  assert.equal(s.gl.callsTo('uniform4fv').length, 1);
+});
+
+test('the triangle-fan and line-loop modes draw as TRIANGLE_FAN and LINE_LOOP', () => {
+  const s = setup();
+  s.gl.calls.length = 0;
+
+  s.device.draw(call(s, { mode: 'triangle-fan' }));
+  s.device.draw(call(s, { mode: 'line-loop', indexBuffer: s.indexBuffer }));
+
+  assert.equal(s.gl.callsTo('drawArrays')[0].args[0], 'TRIANGLE_FAN');
+  assert.equal(s.gl.callsTo('drawElements')[0].args[0], 'LINE_LOOP');
+});
+
+test('clear() and readPixels() do nothing while the context is lost', () => {
+  const s = setup();
+  s.canvas.listeners.webglcontextlost({ preventDefault() {} });
+  s.gl.calls.length = 0;
+
+  s.device.clear([0, 0, 0, 1]);
+  s.device.readPixels(0, 0, 1, 1, new Uint8Array(4));
+
+  assert.equal(s.gl.callsTo('clear').length, 0);
+  assert.equal(s.gl.callsTo('readPixels').length, 0);
 });

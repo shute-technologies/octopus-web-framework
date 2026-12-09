@@ -33,12 +33,12 @@ package's GPU layer, exported from the package root, and the old API is removed 
 
 - Texture parameters by axis and filter (`minFilter`, `magFilter`, `wrapS`, `wrapT`), `OFTexture.upload()` and
   `setParams()`, `OFBuffer.setData()`, `OFRenderTarget.resize()`.
-- `OFDevice.clear(color, scissor?)`, `currentTarget`, `targetDepth`, `drawingBufferWidth` and `drawingBufferHeight`; a
+- `OFDevice.clear(color, scissor?, colorMask?)`, which writes only the channels the colour mask allows (the last draw's, or the one given), `currentTarget`, `targetDepth`, `drawingBufferWidth` and `drawingBufferHeight`; a
   draw's texture may be `null`.
 - `counters.textureBinds` and `counters.programs`.
 - `OFDevice.checkProgram(vertex, fragment)`: every error a build would report, both stages' at once, keeping nothing.
 - `OFDeviceOptions.desynchronized`; draw modes `'triangle-fan'` and `'line-loop'`.
-- A uniform value with fewer components than its type is no longer sent (GL refuses it).
+- A uniform value with fewer components than its type is no longer sent (GL refuses it), nor recorded as sent.
 
 ### Kept
 
