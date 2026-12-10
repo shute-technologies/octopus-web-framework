@@ -41,6 +41,8 @@ export class OFProgram {
   readonly vertexArrays = new Map<string, OFVertexArrayEntry>();
 
   private _handle: WebGLProgram | null;
+  /** The context generation it was made under (2.0.1). */
+  private readonly _generation: number;
 
   get handle(): WebGLProgram | null { return this._handle; }
   get isDisposed(): boolean { return this._handle === null; }
@@ -52,6 +54,7 @@ export class OFProgram {
     readonly uniforms: ReadonlyMap<string, OFProgramUniform>
   ) {
     this._handle = handle;
+    this._generation = _cache.generation;
   }
 
   /**
@@ -161,7 +164,8 @@ export class OFProgram {
     this.vertexArrays.clear();
     this._cache.forgetProgram(this._handle);
     this._cache.gl.deleteProgram(this._handle);
-    this._cache.counters.programs--;
+    // A program of a lost context was already uncounted when the context was restored.
+    if (this._generation === this._cache.generation) { this._cache.counters.programs--; }
     this._handle = null;
   }
 

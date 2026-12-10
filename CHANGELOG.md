@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.1
+
+Fixes to a restored WebGL context (found by Web Engine 2D's context-loss acceptance test, Doc/63 RD-35):
+
+- The colour-buffer extensions (`EXT_color_buffer_half_float`, else `EXT_color_buffer_float`) are enabled again when the
+  context is restored, before the `restored` listeners run. A restored context has none enabled, so every half-float
+  render target made after the restore was incomplete while `caps.halfFloatTargets` still said it would work.
+- The shared quad index buffer made while the context was lost is made again after the restore.
+- `counters.programs` drops the lost context's programs at the restore, and disposing one of them later no longer counts
+  down again (the count was roughly doubled after each restore).
+
 ## 2.0.0
 
 A major release: the device API that 1.8 added beside the old one (`OFDevice`, then under `lib/octopus2`) is now the

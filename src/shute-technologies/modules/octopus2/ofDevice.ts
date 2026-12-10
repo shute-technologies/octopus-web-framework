@@ -46,8 +46,20 @@ export class OFDevice {
   private readonly _onContextRestored = () => {
     this._isLost = false;
     this._cache.invalidate();
+    // A restored context has no extension enabled: enable the colour-buffer ones again, as the constructor did, before the host
+    // makes its render targets again (2.0.1).
+    OFDevice.enableColorBufferExtensions(this._gl);
+    // An index buffer made while the context was lost is not on this context (2.0.1).
+    this._quadIndexBuffer = null;
+    // The programs of the lost context are gone with it; those disposed later no longer count down (2.0.1).
+    this.counters.programs = 0;
+    this._cache.generation++;
     this.emit(this._restoredListeners);
   };
+
+  private static enableColorBufferExtensions(gl: WebGL2RenderingContext): boolean {
+    return !!(gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
+  }
 
   /** Whether the context is lost: draws do nothing until `restored`. */
   get isLost(): boolean { return this._isLost; }
@@ -69,7 +81,7 @@ export class OFDevice {
       maxTextureUnits: (_gl.getParameter(_gl.MAX_TEXTURE_IMAGE_UNITS) as number) || 8,
       maxTextureSize: (_gl.getParameter(_gl.MAX_TEXTURE_SIZE) as number) || 2048,
       maxVertexAttribs: (_gl.getParameter(_gl.MAX_VERTEX_ATTRIBS) as number) || 8,
-      halfFloatTargets: !!(_gl.getExtension('EXT_color_buffer_half_float') || _gl.getExtension('EXT_color_buffer_float'))
+      halfFloatTargets: OFDevice.enableColorBufferExtensions(_gl)
     };
 
     _canvas.addEventListener('webglcontextlost', this._onContextLost as EventListener);

@@ -660,6 +660,40 @@ test('a lost context stops draws and raises lost; restored forgets the cache and
   assert.deepEqual(log, ['lost', 'restored']);
 });
 
+test('2.0.1: a restored context gets its colour-buffer extensions again, before the restored listeners run', () => {
+  const s = setup();
+  const asked = [];
+  s.device.on('restored', () => asked.push(s.gl.callsTo('getExtension').map((c) => c.args[0])));
+  s.canvas.listeners.webglcontextlost({ preventDefault() {} });
+  s.gl.calls.length = 0;
+
+  s.canvas.listeners.webglcontextrestored();
+
+  assert.deepEqual(asked, [['EXT_color_buffer_half_float', 'EXT_color_buffer_float']]);
+});
+
+test('2.0.1: the quad index buffer made while lost is made again after the restore', () => {
+  const s = setup();
+  s.canvas.listeners.webglcontextlost({ preventDefault() {} });
+  const whileLost = s.device.quadIndexBuffer();
+
+  s.canvas.listeners.webglcontextrestored();
+
+  assert.notEqual(s.device.quadIndexBuffer(), whileLost);
+});
+
+test('2.0.1: the programs counter drops the programs of the lost context at the restore, and their disposal does not count down again', () => {
+  const s = setup();
+  const before = s.device.counters.programs;
+  assert.ok(before >= 1);
+  s.canvas.listeners.webglcontextlost({ preventDefault() {} });
+  s.canvas.listeners.webglcontextrestored();
+  assert.equal(s.device.counters.programs, 0);
+
+  s.program.dispose();
+  assert.equal(s.device.counters.programs, 0);
+});
+
 test('disposing the device stops listening to the canvas', () => {
   const s = setup();
 

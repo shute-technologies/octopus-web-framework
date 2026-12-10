@@ -47,6 +47,9 @@ export class OFStateCacheV2 {
     this.invalidate();
   }
 
+  /** How many times the context was restored: what was made under an earlier number died with its context (2.0.1). */
+  generation = 0;
+
   /** Forgets everything: a host that used the context itself, or a context that was lost and restored. */
   invalidate(): void {
     this._program = undefined;
