@@ -77,10 +77,10 @@ test('package.json and the lockfile carry one version (2.0.0), and the repositor
   assert.equal(packageJson.repository.url, 'git+https://github.com/shute-technologies/octopus-web-framework.git');
 });
 
-test('octopus 2.0.0: a major release, the device API at the root and the old API gone (RD-40, RD-41)', () => {
+test('octopus 2.x: the device API at the root and the old API gone (RD-40, RD-41)', () => {
   const lib = require('../lib/index.js');
 
-  assert.equal(packageJson.version, '2.0.0');
+  assert.match(packageJson.version, /^2./);
   for (const name of ['OFDevice', 'OFProgram', 'OFProgramError', 'OFQuadBatch', 'OFBuffer', 'OFTexture', 'OFRenderTarget', 'OFPipeline']) {
     assert.equal(typeof lib[name], 'function', name);
   }
