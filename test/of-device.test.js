@@ -618,6 +618,21 @@ test('readPixels reads RGBA bytes into the array, and refuses one that is too sm
   assert.throws(() => s.device.readPixels(0, 0, 2, 2, new Uint8Array(4)), RangeError);
 });
 
+test('flush() sends the queued commands on (gl.flush), and does nothing while the context is lost (2.1.0)', () => {
+  const s = setup();
+  s.gl.calls.length = 0;
+
+  s.device.flush();
+
+  assert.equal(s.gl.callsTo('flush').length, 1);
+  assert.equal(s.gl.callsTo('readPixels').length, 0);
+
+  s.canvas.listeners.webglcontextlost({ preventDefault() {} });
+  s.gl.calls.length = 0;
+  s.device.flush();
+  assert.equal(s.gl.callsTo('flush').length, 0);
+});
+
 test('onFrameEnd listeners run in order when the host ends the frame, until disposed; one that throws does not stop the rest', () => {
   const s = setup();
   const log = [];

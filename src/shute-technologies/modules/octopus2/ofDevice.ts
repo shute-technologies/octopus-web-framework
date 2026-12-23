@@ -249,6 +249,16 @@ export class OFDevice {
     this._gl.readPixels(x, y, width, height, this._gl.RGBA, this._gl.UNSIGNED_BYTE, out);
   }
 
+  /**
+   * Sends the context's queued commands on (`gl.flush()`) without waiting for them, as `readPixels` would: what a host calls when it
+   * stops drawing for a while, so its deletions and uploads are carried out (2.1.0). Does nothing while the context is lost.
+   */
+  flush(): void {
+    if (this._isLost) { return; }
+
+    this._gl.flush();
+  }
+
   /** Calls `listener` when the context is lost or restored. Resources made before a loss are gone: the host makes them again. */
   on(event: 'lost' | 'restored', listener: () => void): OFDisposable {
     const listeners = event === 'lost' ? this._lostListeners : this._restoredListeners;

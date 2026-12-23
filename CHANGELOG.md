@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+
+- `OFDevice.flush()`: sends the context's queued commands on (`gl.flush()`) without waiting for them, and does nothing while
+  the context is lost. A host that stops drawing for a while (Web Engine 2D's editor during a Play in its frame) calls it so the
+  textures it deleted are freed, where a one-pixel `readPixels` would also wait for every upload still queued.
+
 ## 2.0.1
 
 Fixes to a restored WebGL context (found by Web Engine 2D's context-loss acceptance test, Doc/63 RD-35):
