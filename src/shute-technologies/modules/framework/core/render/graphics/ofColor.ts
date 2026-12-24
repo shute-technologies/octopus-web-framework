@@ -25,10 +25,10 @@ export class OFColor {
 
   static fromObject(obj: {r, g, b, a}) {
     return {
-      r: parseInt(String(obj.r), 10),
-      g: parseInt(String(obj.g), 10),
-      b: parseInt(String(obj.b), 10),
-      a: parseInt(String(obj.a), 10),
+      r: Number(obj.r),
+      g: Number(obj.g),
+      b: Number(obj.b),
+      a: Number(obj.a),
     };
   }
 

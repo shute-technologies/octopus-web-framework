@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1
+
+- `OFVector2.left()` returned (1, 0) and `OFVector2.right()` (0, 1); they now return (-1, 0) and (1, 0) (Web Engine 2D QA-11b).
+- `OFColor.fromObject` read each channel with `parseInt`, so a 0..1 channel such as 0.1 became 0; it now keeps the channels as numbers (QA-12).
+
 ## 2.1.0
 
 - `OFDevice.flush()`: sends the context's queued commands on (`gl.flush()`) without waiting for them, and does nothing while

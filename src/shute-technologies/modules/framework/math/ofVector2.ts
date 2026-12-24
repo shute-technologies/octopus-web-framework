@@ -80,6 +80,6 @@ export class OFVector2 {
 
   static zero ()  { return new OFVector2(0, 0); }
   static one ()   { return new OFVector2(1, 1); }
-  static left ()  { return new OFVector2(1, 0); }
-  static right () { return new OFVector2(0, 1); }
+  static left ()  { return new OFVector2(-1, 0); }
+  static right () { return new OFVector2(1, 0); }
 }
