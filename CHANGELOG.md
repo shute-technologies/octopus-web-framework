@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0
+
+- `OFEnumKeyCode` now holds the key codes browsers send (`KeyboardEvent.keyCode`) for three keys: `QuotationMark` is 222 (was 34, the code of Page Down, so Page Down matched it and the quote key never did), `EqualsSign` is 187 (was 61, which only Firefox sends; a host that reads Firefox's codes maps 61 to 187) and `Backslash` is 220 (was 92). A game that tested one of these now reacts to that key (Web Engine 2D QA-69). The values change, so this is a minor version.
+- `OFBitmapFontLoader.QUOTATION_MARK` and `BACKSLASH` are the characters `"` and `\` themselves, no longer read from the key codes, so bitmap fonts parse as before.
+
 ## 2.1.1
 
 - `OFVector2.left()` returned (1, 0) and `OFVector2.right()` (0, 1); they now return (-1, 0) and (1, 0) (Web Engine 2D QA-11b).

@@ -7,7 +7,8 @@ export enum OFEnumKeyCode {
   Control = 17,
   Escape = 27,
   Space = 32,
-  QuotationMark = 34,
+  /** The ' " key (2.2.0: was 34, the keyCode of Page Down). */
+  QuotationMark = 222,
   Left = 37,
   Up = 38,
   Right = 39,
@@ -22,7 +23,8 @@ export enum OFEnumKeyCode {
   Num_7 = 103,
   Num_8 = 104,
   Num_9 = 105,
-  EqualsSign = 61,
+  /** The = key as Chromium and WebKit send it (2.2.0: was 61, which only Firefox sends). */
+  EqualsSign = 187,
   A = 65,
   B = 66,
   C = 67,
@@ -61,6 +63,7 @@ export enum OFEnumKeyCode {
   F10 = 121,
   F11 = 122,
   F12 = 123,
-  Backslash = 92,
+  /** The \ key (2.2.0: was 92, the character code of a backslash). */
+  Backslash = 220,
   Nothing = 160,
 }

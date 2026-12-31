@@ -29,10 +29,11 @@ export class OFBitmapFontLoader {
   static readonly WHITE_SPACE = ' ';
   static readonly EQUALS_SIGN = '=';
   static readonly SLASH = '/';
-  static readonly QUOTATION_MARK = String.fromCharCode(OFEnumKeyCode.QuotationMark);
+  // Characters, not keys: OFEnumKeyCode holds key codes, which differ from these characters' codes (2.2.0).
+  static readonly QUOTATION_MARK = '"';
   static readonly SPACE = String.fromCharCode(OFEnumKeyCode.Space);
   static readonly NOTHING = String.fromCharCode(OFEnumKeyCode.Nothing);
-  static readonly BACKSLASH = String.fromCharCode(OFEnumKeyCode.Backslash);
+  static readonly BACKSLASH = '\\';
 
   static readonly ASCIIFilter = [OFBitmapFontLoader.NOTHING, OFBitmapFontLoader.BACKSLASH, OFBitmapFontLoader.QUOTATION_MARK, OFBitmapFontLoader.WHITE_SPACE];
 
